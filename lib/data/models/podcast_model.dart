@@ -2,6 +2,8 @@ import 'package:hive/hive.dart';
 
 part 'podcast_model.g.dart';
 
+const Object _unset = Object();
+
 @HiveType(typeId: 0)
 class PodcastModel {
   @HiveField(0)
@@ -127,13 +129,13 @@ class PodcastModel {
     String? artistName,
     String? artworkUrl100,
     String? previewUrl,
-    String? localFilePath,
-    String? cachedAudioPath,
+    Object? localFilePath = _unset,
+    Object? cachedAudioPath = _unset,
     int? lastPosition,
     DateTime? lastModified,
     bool? isDownloaded,
-    DateTime? lastPlayedAt,
-    DateTime? downloadedAt,
+    Object? lastPlayedAt = _unset,
+    Object? downloadedAt = _unset,
   }) {
     return PodcastModel(
       trackId: trackId ?? this.trackId,
@@ -141,13 +143,21 @@ class PodcastModel {
       artistName: artistName ?? this.artistName,
       artworkUrl100: artworkUrl100 ?? this.artworkUrl100,
       previewUrl: previewUrl ?? this.previewUrl,
-      localFilePath: localFilePath ?? this.localFilePath,
-      cachedAudioPath: cachedAudioPath ?? this.cachedAudioPath,
+      localFilePath: identical(localFilePath, _unset)
+          ? this.localFilePath
+          : localFilePath as String?,
+      cachedAudioPath: identical(cachedAudioPath, _unset)
+          ? this.cachedAudioPath
+          : cachedAudioPath as String?,
       lastPosition: lastPosition ?? this.lastPosition,
       lastModified: lastModified ?? this.lastModified,
       isDownloaded: isDownloaded ?? this.isDownloaded,
-      lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
-      downloadedAt: downloadedAt ?? this.downloadedAt,
+      lastPlayedAt: identical(lastPlayedAt, _unset)
+          ? this.lastPlayedAt
+          : lastPlayedAt as DateTime?,
+      downloadedAt: identical(downloadedAt, _unset)
+          ? this.downloadedAt
+          : downloadedAt as DateTime?,
     );
   }
 }

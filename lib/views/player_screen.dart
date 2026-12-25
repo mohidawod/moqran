@@ -8,7 +8,7 @@ import 'package:moqran/providers/app_providers.dart';
 import 'package:moqran/data/models/podcast_model.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
-  final dynamic podcast;
+  final PodcastModel podcast;
 
   const PlayerScreen({super.key, required this.podcast});
 
@@ -33,13 +33,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _initPodcast() async {
     try {
-      if (widget.podcast is PodcastModel) {
-        _currentPodcastModel = widget.podcast;
-      } else if (widget.podcast is Map<String, dynamic>) {
-        _currentPodcastModel = PodcastModel.fromJson(widget.podcast);
-      } else {
-        throw Exception('نوع البيانات المرسلة للمشغل غير مدعوم');
-      }
+      _currentPodcastModel = widget.podcast;
       
       if (mounted) {
         setState(() {

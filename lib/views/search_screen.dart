@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../view_models/podcast_view_model.dart';
 import '../view_models/channel_view_model.dart';
+import '../core/state/api_response.dart';
 import '../providers/app_providers.dart';
 import '../providers/favorites_provider.dart';
 import '../data/models/channel_model.dart';
+import '../data/models/podcast_model.dart';
 
-import '../view_models/podcast_view_model.dart' as p;
-import '../view_models/channel_view_model.dart' as c;
 import 'player_screen.dart' as player;
 import 'channel_detail_screen.dart' as channel;
 
@@ -205,8 +205,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     );
   }
 
-  Widget _buildEpisodesTab(p.ApiResponse response, ThemeData theme) {
-    if (response.status == p.Status.loading) {
+  Widget _buildEpisodesTab(ApiResponse<List<PodcastModel>> response, ThemeData theme) {
+    if (response.status == Status.loading) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -229,7 +229,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       );
     }
     
-    if (response.status == p.Status.error) {
+    if (response.status == Status.error) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -490,8 +490,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     );
   }
 
-  Widget _buildChannelsTab(c.ApiResponse<List<ChannelModel>> response, ThemeData theme) {
-    if (response.status == c.Status.loading) {
+  Widget _buildChannelsTab(ApiResponse<List<ChannelModel>> response, ThemeData theme) {
+    if (response.status == Status.loading) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -514,7 +514,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       );
     }
     
-    if (response.status == c.Status.error) {
+    if (response.status == Status.error) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

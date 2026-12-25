@@ -3,20 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../data/repositories/podcast_repository.dart';
 import '../data/models/podcast_model.dart';
+import '../core/state/api_response.dart';
 import '../core/services/network_service.dart';
 import '../providers/app_providers.dart';
 
-enum Status { loading, error, completed }
-
-class ApiResponse<T> {
-  Status status;
-  T? data;
-  String? message;
-
-  ApiResponse.loading() : status = Status.loading;
-  ApiResponse.completed(this.data) : status = Status.completed;
-  ApiResponse.error(this.message) : status = Status.error;
-}
+const Object _unset = Object();
 
 // كلاس لحالة الصفحة الرئيسية
 class HomeDataState {
@@ -41,7 +32,7 @@ class HomeDataState {
     List<PodcastModel>? topChannels,
     List<PodcastModel>? recentlyPlayed,
     bool? isLoading,
-    String? error,
+    Object? error = _unset,
     bool? isOffline,
   }) {
     return HomeDataState(
@@ -49,13 +40,13 @@ class HomeDataState {
       topChannels: topChannels ?? this.topChannels,
       recentlyPlayed: recentlyPlayed ?? this.recentlyPlayed,
       isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
+      error: identical(error, _unset) ? this.error : error as String?,
       isOffline: isOffline ?? this.isOffline,
     );
   }
 }
 
-final podcastViewModelProvider = StateNotifierProvider<PodcastViewModel, ApiResponse<List<dynamic>>>((ref) {
+final podcastViewModelProvider = StateNotifierProvider<PodcastViewModel, ApiResponse<List<PodcastModel>>>((ref) {
   return PodcastViewModel(ref.watch(podcastRepositoryProvider));
 });
 
@@ -150,10 +141,11 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
   }
 }
 
-class PodcastViewModel extends StateNotifier<ApiResponse<List<dynamic>>> {
+class PodcastViewModel extends StateNotifier<ApiResponse<List<PodcastModel>>> {
   final PodcastRepository _repository;
 
-  PodcastViewModel(this._repository) : super(ApiResponse.completed([]));
+  PodcastViewModel(this._repository)
+    : super(const ApiResponse<List<PodcastModel>>.completed(<PodcastModel>[]));
 
   String _getUserFriendlyMessage(String errorMessage) {
     if (errorMessage.contains('connection') || errorMessage.contains('Network') || errorMessage.contains('DioException')) {
@@ -170,20 +162,20 @@ class PodcastViewModel extends StateNotifier<ApiResponse<List<dynamic>>> {
   }
 
   Future<void> search(String query) async {
-    state = ApiResponse.loading();
+    state = const ApiResponse<List<PodcastModel>>.loading();
     try {
       debugPrint('جاري البحث عن البودكاست: $query');
       final results = await _repository.fetchPodcastResults(query);
-      state = ApiResponse.completed(results);
+      state = ApiResponse<List<PodcastModel>>.completed(results);
     } catch (e) {
       debugPrint('حدث خطأ أثناء جلب البيانات: $e');
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
-      state = ApiResponse.error(friendlyMessage);
+      state = ApiResponse<List<PodcastModel>>.error(friendlyMessage);
     }
   }
 }
 
-final currentPodcastProvider = StateProvider<dynamic>((ref) => null);
+final currentPodcastProvider = StateProvider<PodcastModel?>((ref) => null);
 
 final playerStateStreamProvider = StreamProvider<PlayerState>((ref) {
   return ref.watch(audioPlayerServiceProvider).player.playerStateStream;

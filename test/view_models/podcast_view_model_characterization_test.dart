@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moqran/core/state/api_response.dart';
 import 'package:moqran/data/models/podcast_model.dart';
 import 'package:moqran/providers/app_providers.dart';
 import 'package:moqran/view_models/podcast_view_model.dart';
@@ -62,12 +63,39 @@ void main() {
     });
   });
 
-  test('HomeDataState.copyWith currently retains a previous error', () {
-    final state = HomeDataState(error: 'old error');
+  group('HomeDataState.copyWith', () {
+    test('clears an explicitly passed null error', () {
+      final state = HomeDataState(
+        topEpisodes: [samplePodcast('episode')],
+        topChannels: [samplePodcast('channel')],
+        recentlyPlayed: [samplePodcast('recent')],
+        error: 'old error',
+        isOffline: true,
+      );
 
-    final updated = state.copyWith(isLoading: true, error: null);
+      final updated = state.copyWith(isLoading: true, error: null);
 
-    expect(updated.isLoading, isTrue);
-    expect(updated.error, 'old error');
+      expect(updated.isLoading, isTrue);
+      expect(updated.error, isNull);
+      expect(updated.topEpisodes, same(state.topEpisodes));
+      expect(updated.topChannels, same(state.topChannels));
+      expect(updated.recentlyPlayed, same(state.recentlyPlayed));
+      expect(updated.isOffline, isTrue);
+    });
+
+    test('preserves an omitted error and other omitted fields', () {
+      final state = HomeDataState(
+        topEpisodes: [samplePodcast('episode')],
+        error: 'old error',
+        isOffline: true,
+      );
+
+      final updated = state.copyWith(isLoading: true);
+
+      expect(updated.error, 'old error');
+      expect(updated.isLoading, isTrue);
+      expect(updated.isOffline, isTrue);
+      expect(updated.topEpisodes, same(state.topEpisodes));
+    });
   });
 }

@@ -4,19 +4,8 @@ import 'package:flutter/foundation.dart';
 import '../data/repositories/channel_repository.dart';
 import '../data/data_sources/channel_local_data_source.dart';
 import '../data/models/channel_model.dart';
+import '../core/state/api_response.dart';
 import '../providers/app_providers.dart';
-
-enum Status { loading, error, completed }
-
-class ApiResponse<T> {
-  Status status;
-  T? data;
-  String? message;
-
-  ApiResponse.loading() : status = Status.loading;
-  ApiResponse.completed(this.data) : status = Status.completed;
-  ApiResponse.error(this.message) : status = Status.error;
-}
 
 final channelViewModelProvider = StateNotifierProvider<ChannelViewModel, ApiResponse<List<ChannelModel>>>((ref) {
   return ChannelViewModel(
@@ -35,7 +24,7 @@ class ChannelViewModel extends StateNotifier<ApiResponse<List<ChannelModel>>> {
   final ChannelLocalDataSource _localDataSource;
 
   ChannelViewModel(this._repository, this._localDataSource)
-    : super(ApiResponse.completed([]));
+    : super(const ApiResponse<List<ChannelModel>>.completed(<ChannelModel>[]));
 
   String _getUserFriendlyMessage(String errorMessage) {
     if (errorMessage.contains('connection') || errorMessage.contains('Network') || errorMessage.contains('DioException')) {
@@ -52,26 +41,26 @@ class ChannelViewModel extends StateNotifier<ApiResponse<List<ChannelModel>>> {
   }
 
   Future<void> searchChannels(String query) async {
-    state = ApiResponse.loading();
+    state = const ApiResponse<List<ChannelModel>>.loading();
     try {
       debugPrint('جاري البحث عن القنوات: $query');
       final results = await _repository.searchChannels(query);
-      state = ApiResponse.completed(results);
+      state = ApiResponse<List<ChannelModel>>.completed(results);
     } catch (e) {
       debugPrint('حدث خطأ أثناء جلب القنوات: $e');
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
-      state = ApiResponse.error(friendlyMessage);
+      state = ApiResponse<List<ChannelModel>>.error(friendlyMessage);
     }
   }
 
   Future<void> getTopChannels() async {
-    state = ApiResponse.loading();
+    state = const ApiResponse<List<ChannelModel>>.loading();
     try {
       final results = await _repository.getTopChannels();
-      state = ApiResponse.completed(results);
+      state = ApiResponse<List<ChannelModel>>.completed(results);
     } catch (e) {
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
-      state = ApiResponse.error(friendlyMessage);
+      state = ApiResponse<List<ChannelModel>>.error(friendlyMessage);
     }
   }
 
