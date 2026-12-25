@@ -11,7 +11,7 @@ import '../support/fakes.dart';
 
 void main() {
   group('PodcastViewModel characterization', () {
-    test('an older search response can overwrite a newer result', () async {
+    test('a newer search result is kept when an older response arrives', () async {
       final repository = FakePodcastRepository();
       final firstResponse = Completer<List<PodcastModel>>();
       final secondResponse = Completer<List<PodcastModel>>();
@@ -37,11 +37,10 @@ void main() {
       firstResponse.complete([samplePodcast('first-result')]);
       await firstSearch;
 
-      // Current behavior: the stale response wins because responses have no
-      // request-generation or cancellation guard.
+      // The older response belongs to a superseded request generation.
       expect(
         container.read(podcastViewModelProvider).data?.single.trackId,
-        'first-result',
+        'second-result',
       );
     });
 

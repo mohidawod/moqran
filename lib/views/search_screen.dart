@@ -36,6 +36,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     _query = widget.initialQuery;
     if (_query.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         _performSearch();
       });
     }
@@ -51,26 +52,52 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   }
 
   void _performSearch() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
     final q = _controller.text.trim();
-    if (q.isEmpty) return;
-    setState(() => _query = q);
+    if (q.isEmpty) {
+      _resetSearchResults();
+      if (_query != _controller.text) {
+        setState(() => _query = _controller.text);
+      }
+      return;
+    }
+    if (_query != _controller.text) {
+      setState(() => _query = _controller.text);
+    }
     ref.read(podcastViewModelProvider.notifier).search(q);
     ref.read(channelViewModelProvider.notifier).searchChannels(q);
   }
 
   void _onSearchChanged(String query) {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      if (query.trim().isNotEmpty) {
-        _performSearch();
-      }
-    });
+    _debounceTimer = null;
+    final wasEmpty = _query.isEmpty;
+    final isEmpty = query.isEmpty;
+    _query = query;
+    if (wasEmpty != isEmpty) {
+      setState(() {});
+    }
+    if (query.trim().isEmpty) {
+      _resetSearchResults();
+      return;
+    }
+    _debounceTimer = Timer(const Duration(milliseconds: 500), _performSearch);
+  }
+
+  void _resetSearchResults() {
+    ref.read(podcastViewModelProvider.notifier).resetSearch();
+    ref.read(channelViewModelProvider.notifier).resetSearch();
   }
 
   void _clearSearch() {
     _controller.clear();
     _debounceTimer?.cancel();
-    setState(() => _query = '');
+    _debounceTimer = null;
+    _resetSearchResults();
+    if (_query.isNotEmpty) {
+      setState(() => _query = '');
+    }
     _focusNode.requestFocus();
   }
 
@@ -167,7 +194,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     fontSize: 15,
                     fontWeight: FontWeight.w400,
                   ),
-                  suffixIcon: _controller.text.isNotEmpty
+                  suffixIcon: _query.isNotEmpty
                       ? Container(
                           margin: const EdgeInsets.all(8),
                           decoration: BoxDecoration(

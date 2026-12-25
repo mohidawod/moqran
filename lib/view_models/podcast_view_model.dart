@@ -143,6 +143,7 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
 
 class PodcastViewModel extends StateNotifier<ApiResponse<List<PodcastModel>>> {
   final PodcastRepository _repository;
+  int _requestGeneration = 0;
 
   PodcastViewModel(this._repository)
     : super(const ApiResponse<List<PodcastModel>>.completed(<PodcastModel>[]));
@@ -162,16 +163,30 @@ class PodcastViewModel extends StateNotifier<ApiResponse<List<PodcastModel>>> {
   }
 
   Future<void> search(String query) async {
+    final normalizedQuery = query.trim();
+    if (normalizedQuery.isEmpty) {
+      resetSearch();
+      return;
+    }
+    final requestGeneration = ++_requestGeneration;
     state = const ApiResponse<List<PodcastModel>>.loading();
     try {
-      debugPrint('جاري البحث عن البودكاست: $query');
-      final results = await _repository.fetchPodcastResults(query);
+      debugPrint('جاري البحث عن البودكاست: $normalizedQuery');
+      final results = await _repository.fetchPodcastResults(normalizedQuery);
+      if (!mounted || requestGeneration != _requestGeneration) return;
       state = ApiResponse<List<PodcastModel>>.completed(results);
     } catch (e) {
+      if (!mounted || requestGeneration != _requestGeneration) return;
       debugPrint('حدث خطأ أثناء جلب البيانات: $e');
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
       state = ApiResponse<List<PodcastModel>>.error(friendlyMessage);
     }
+  }
+
+  void resetSearch() {
+    _requestGeneration++;
+    if (!mounted) return;
+    state = const ApiResponse<List<PodcastModel>>.completed(<PodcastModel>[]);
   }
 }
 

@@ -22,6 +22,7 @@ final subscribedChannelsProvider = FutureProvider<List<ChannelModel>>((ref) asyn
 class ChannelViewModel extends StateNotifier<ApiResponse<List<ChannelModel>>> {
   final ChannelRepository _repository;
   final ChannelLocalDataSource _localDataSource;
+  int _requestGeneration = 0;
 
   ChannelViewModel(this._repository, this._localDataSource)
     : super(const ApiResponse<List<ChannelModel>>.completed(<ChannelModel>[]));
@@ -41,12 +42,20 @@ class ChannelViewModel extends StateNotifier<ApiResponse<List<ChannelModel>>> {
   }
 
   Future<void> searchChannels(String query) async {
+    final normalizedQuery = query.trim();
+    if (normalizedQuery.isEmpty) {
+      resetSearch();
+      return;
+    }
+    final requestGeneration = ++_requestGeneration;
     state = const ApiResponse<List<ChannelModel>>.loading();
     try {
-      debugPrint('جاري البحث عن القنوات: $query');
-      final results = await _repository.searchChannels(query);
+      debugPrint('جاري البحث عن القنوات: $normalizedQuery');
+      final results = await _repository.searchChannels(normalizedQuery);
+      if (!mounted || requestGeneration != _requestGeneration) return;
       state = ApiResponse<List<ChannelModel>>.completed(results);
     } catch (e) {
+      if (!mounted || requestGeneration != _requestGeneration) return;
       debugPrint('حدث خطأ أثناء جلب القنوات: $e');
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
       state = ApiResponse<List<ChannelModel>>.error(friendlyMessage);
@@ -54,14 +63,23 @@ class ChannelViewModel extends StateNotifier<ApiResponse<List<ChannelModel>>> {
   }
 
   Future<void> getTopChannels() async {
+    final requestGeneration = ++_requestGeneration;
     state = const ApiResponse<List<ChannelModel>>.loading();
     try {
       final results = await _repository.getTopChannels();
+      if (!mounted || requestGeneration != _requestGeneration) return;
       state = ApiResponse<List<ChannelModel>>.completed(results);
     } catch (e) {
+      if (!mounted || requestGeneration != _requestGeneration) return;
       final friendlyMessage = _getUserFriendlyMessage(e.toString());
       state = ApiResponse<List<ChannelModel>>.error(friendlyMessage);
     }
+  }
+
+  void resetSearch() {
+    _requestGeneration++;
+    if (!mounted) return;
+    state = const ApiResponse<List<ChannelModel>>.completed(<ChannelModel>[]);
   }
 
   // ✅ تعديل: حفظ القناة كاملة بدلاً من الـ ID فقط
