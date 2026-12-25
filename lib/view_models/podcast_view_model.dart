@@ -50,6 +50,11 @@ final podcastViewModelProvider = StateNotifierProvider<PodcastViewModel, ApiResp
   return PodcastViewModel(ref.watch(podcastRepositoryProvider));
 });
 
+final podcastSearchSessionProvider = StateNotifierProvider.autoDispose
+    .family<PodcastViewModel, ApiResponse<List<PodcastModel>>, Object>(
+  (ref, _) => PodcastViewModel(ref.watch(podcastRepositoryProvider)),
+);
+
 final homeDataProvider = StateNotifierProvider<HomeDataNotifier, HomeDataState>((ref) {
   return HomeDataNotifier(
     ref.watch(podcastRepositoryProvider),

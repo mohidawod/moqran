@@ -21,16 +21,24 @@ void main() {
       final container = ProviderContainer(
         overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
       );
+      final sessionKey = Object();
+      container.listen(
+        podcastSearchSessionProvider(sessionKey),
+        (_, __) {},
+      );
       addTearDown(container.dispose);
 
-      final notifier = container.read(podcastViewModelProvider.notifier);
+      final notifier = container
+          .read(podcastSearchSessionProvider(sessionKey).notifier);
       final firstSearch = notifier.search('first');
       final secondSearch = notifier.search('second');
 
       secondResponse.complete([samplePodcast('second-result')]);
       await secondSearch;
       expect(
-        container.read(podcastViewModelProvider).data?.single.trackId,
+        container.read(podcastSearchSessionProvider(sessionKey)).data
+            ?.single
+            .trackId,
         'second-result',
       );
 
@@ -39,7 +47,9 @@ void main() {
 
       // The older response belongs to a superseded request generation.
       expect(
-        container.read(podcastViewModelProvider).data?.single.trackId,
+        container.read(podcastSearchSessionProvider(sessionKey)).data
+            ?.single
+            .trackId,
         'second-result',
       );
     });
@@ -52,10 +62,17 @@ void main() {
       final container = ProviderContainer(
         overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
       );
+      final sessionKey = Object();
+      container.listen(
+        podcastSearchSessionProvider(sessionKey),
+        (_, __) {},
+      );
       addTearDown(container.dispose);
 
-      await container.read(podcastViewModelProvider.notifier).search('moqran');
-      final state = container.read(podcastViewModelProvider);
+      await container
+          .read(podcastSearchSessionProvider(sessionKey).notifier)
+          .search('moqran');
+      final state = container.read(podcastSearchSessionProvider(sessionKey));
 
       expect(state.status, Status.error);
       expect(state.message, 'حدث خطأ غير متوقع، حاول مرة أخرى');

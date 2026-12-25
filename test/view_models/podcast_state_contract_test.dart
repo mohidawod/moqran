@@ -11,34 +11,53 @@ import 'package:moqran/views/player_screen.dart';
 import '../support/fakes.dart';
 
 void main() {
-  test('podcast search provider exposes typed episode state', () async {
+  test('podcast search session provider exposes typed episode state', () async {
     final repository = FakePodcastRepository()
       ..searchResults = [samplePodcast('typed-episode')];
     final container = ProviderContainer(
       overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
     );
+    final sessionKey = Object();
+    container.listen(
+      podcastSearchSessionProvider(sessionKey),
+      (_, __) {},
+    );
     addTearDown(container.dispose);
 
     final ApiResponse<List<PodcastModel>> initial =
-        container.read(podcastViewModelProvider);
+        container.read(podcastSearchSessionProvider(sessionKey));
     expect(initial.status, Status.completed);
     expect(initial.data, isEmpty);
 
-    await container.read(podcastViewModelProvider.notifier).search('typed');
+    await container
+        .read(podcastSearchSessionProvider(sessionKey).notifier)
+        .search('typed');
 
     final ApiResponse<List<PodcastModel>> state =
-        container.read(podcastViewModelProvider);
+        container.read(podcastSearchSessionProvider(sessionKey));
     expect(state.status, Status.completed);
     expect(state.data, isA<List<PodcastModel>>());
     expect(state.data?.single.trackId, 'typed-episode');
   });
 
-  test('channel provider continues to expose typed channel state', () {
-    final container = ProviderContainer();
+  test('channel search session provider exposes typed channel state', () {
+    final container = ProviderContainer(
+      overrides: [
+        channelRepositoryProvider.overrideWithValue(FakeChannelRepository()),
+        channelLocalDataSourceProvider.overrideWithValue(
+          FakeChannelLocalDataSource(),
+        ),
+      ],
+    );
+    final sessionKey = Object();
+    container.listen(
+      channelSearchSessionProvider(sessionKey),
+      (_, __) {},
+    );
     addTearDown(container.dispose);
 
     final ApiResponse<List<ChannelModel>> state =
-        container.read(channelViewModelProvider);
+        container.read(channelSearchSessionProvider(sessionKey));
     expect(state.status, Status.completed);
     expect(state.data, isA<List<ChannelModel>>());
     expect(state.data, isEmpty);

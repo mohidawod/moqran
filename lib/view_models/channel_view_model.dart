@@ -14,6 +14,14 @@ final channelViewModelProvider = StateNotifierProvider<ChannelViewModel, ApiResp
   );
 });
 
+final channelSearchSessionProvider = StateNotifierProvider.autoDispose
+    .family<ChannelViewModel, ApiResponse<List<ChannelModel>>, Object>(
+  (ref, _) => ChannelViewModel(
+    ref.watch(channelRepositoryProvider),
+    ref.watch(channelLocalDataSourceProvider),
+  ),
+);
+
 final subscribedChannelsProvider = FutureProvider<List<ChannelModel>>((ref) async {
   final viewModel = ref.read(channelViewModelProvider.notifier);
   return await viewModel.getSubscribedChannelsList();

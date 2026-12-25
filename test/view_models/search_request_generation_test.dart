@@ -11,9 +11,15 @@ import 'package:moqran/view_models/podcast_view_model.dart';
 
 import '../support/fakes.dart';
 
+final Object _testSessionKey = Object();
+
 ProviderContainer _podcastContainer(FakePodcastRepository repository) {
   final container = ProviderContainer(
     overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
+  );
+  container.listen(
+    podcastSearchSessionProvider(_testSessionKey),
+    (_, __) {},
   );
   addTearDown(container.dispose);
   return container;
@@ -27,6 +33,10 @@ ProviderContainer _channelContainer(FakeChannelRepository repository) {
         FakeChannelLocalDataSource(),
       ),
     ],
+  );
+  container.listen(
+    channelSearchSessionProvider(_testSessionKey),
+    (_, __) {},
   );
   addTearDown(container.dispose);
   return container;
@@ -51,7 +61,8 @@ void main() {
           return query == 'first' ? first.future : second.future;
         };
       final container = _podcastContainer(repository);
-      final notifier = container.read(podcastViewModelProvider.notifier);
+      final notifier = container
+          .read(podcastSearchSessionProvider(_testSessionKey).notifier);
 
       final firstSearch = notifier.search('first');
       final secondSearch = notifier.search('second');
@@ -60,7 +71,7 @@ void main() {
       first.complete([samplePodcast('first')]);
       await firstSearch;
 
-      final state = container.read(podcastViewModelProvider);
+      final state = container.read(podcastSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data?.single.trackId, 'second');
     });
@@ -73,7 +84,8 @@ void main() {
           return query == 'first' ? first.future : second.future;
         };
       final container = _podcastContainer(repository);
-      final notifier = container.read(podcastViewModelProvider.notifier);
+      final notifier = container
+          .read(podcastSearchSessionProvider(_testSessionKey).notifier);
 
       final firstSearch = notifier.search('first');
       final secondSearch = notifier.search('second');
@@ -82,7 +94,7 @@ void main() {
       first.completeError(Exception('offline'));
       await firstSearch;
 
-      final state = container.read(podcastViewModelProvider);
+      final state = container.read(podcastSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data?.single.trackId, 'second');
     });
@@ -92,18 +104,28 @@ void main() {
       final repository = FakePodcastRepository()
         ..onFetchPodcastResults = (_) => pending.future;
       final container = _podcastContainer(repository);
-      final notifier = container.read(podcastViewModelProvider.notifier);
+      final notifier = container
+          .read(podcastSearchSessionProvider(_testSessionKey).notifier);
 
       final search = notifier.search('pending');
-      expect(container.read(podcastViewModelProvider).status, Status.loading);
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).status,
+        Status.loading,
+      );
       notifier.resetSearch();
-      expect(container.read(podcastViewModelProvider).status, Status.completed);
-      expect(container.read(podcastViewModelProvider).data, isEmpty);
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).status,
+        Status.completed,
+      );
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
 
       pending.complete([samplePodcast('late')]);
       await search;
 
-      final state = container.read(podcastViewModelProvider);
+      final state = container.read(podcastSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data, isEmpty);
     });
@@ -112,20 +134,33 @@ void main() {
       final repository = FakePodcastRepository()
         ..searchResults = [samplePodcast('seed')];
       final container = _podcastContainer(repository);
-      final notifier = container.read(podcastViewModelProvider.notifier);
+      final notifier = container
+          .read(podcastSearchSessionProvider(_testSessionKey).notifier);
 
       await notifier.search('  seed  ');
       expect(repository.searchQueries, ['seed']);
-      expect(container.read(podcastViewModelProvider).data, hasLength(1));
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).data,
+        hasLength(1),
+      );
 
       await notifier.search('   ');
-      expect(container.read(podcastViewModelProvider).status, Status.completed);
-      expect(container.read(podcastViewModelProvider).data, isEmpty);
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).status,
+        Status.completed,
+      );
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
 
       await notifier.search('\t\n');
       await notifier.search('');
       expect(repository.searchQueries, ['seed']);
-      expect(container.read(podcastViewModelProvider).data, isEmpty);
+      expect(
+        container.read(podcastSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
     });
   });
 
@@ -138,7 +173,8 @@ void main() {
           return query == 'first' ? first.future : second.future;
         };
       final container = _channelContainer(repository);
-      final notifier = container.read(channelViewModelProvider.notifier);
+      final notifier = container
+          .read(channelSearchSessionProvider(_testSessionKey).notifier);
 
       final firstSearch = notifier.searchChannels('first');
       final secondSearch = notifier.searchChannels('second');
@@ -147,7 +183,7 @@ void main() {
       first.complete([sampleChannel('first')]);
       await firstSearch;
 
-      final state = container.read(channelViewModelProvider);
+      final state = container.read(channelSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data?.single.collectionId, 'second');
     });
@@ -160,7 +196,8 @@ void main() {
           return query == 'first' ? first.future : second.future;
         };
       final container = _channelContainer(repository);
-      final notifier = container.read(channelViewModelProvider.notifier);
+      final notifier = container
+          .read(channelSearchSessionProvider(_testSessionKey).notifier);
 
       final firstSearch = notifier.searchChannels('first');
       final secondSearch = notifier.searchChannels('second');
@@ -169,7 +206,7 @@ void main() {
       first.completeError(Exception('offline'));
       await firstSearch;
 
-      final state = container.read(channelViewModelProvider);
+      final state = container.read(channelSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data?.single.collectionId, 'second');
     });
@@ -179,18 +216,28 @@ void main() {
       final repository = FakeChannelRepository()
         ..onSearch = (_) => pending.future;
       final container = _channelContainer(repository);
-      final notifier = container.read(channelViewModelProvider.notifier);
+      final notifier = container
+          .read(channelSearchSessionProvider(_testSessionKey).notifier);
 
       final search = notifier.searchChannels('pending');
-      expect(container.read(channelViewModelProvider).status, Status.loading);
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).status,
+        Status.loading,
+      );
       notifier.resetSearch();
-      expect(container.read(channelViewModelProvider).status, Status.completed);
-      expect(container.read(channelViewModelProvider).data, isEmpty);
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).status,
+        Status.completed,
+      );
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
 
       pending.complete([sampleChannel('late')]);
       await search;
 
-      final state = container.read(channelViewModelProvider);
+      final state = container.read(channelSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data, isEmpty);
     });
@@ -199,20 +246,33 @@ void main() {
       final repository = FakeChannelRepository()
         ..searchResults = [sampleChannel('seed')];
       final container = _channelContainer(repository);
-      final notifier = container.read(channelViewModelProvider.notifier);
+      final notifier = container
+          .read(channelSearchSessionProvider(_testSessionKey).notifier);
 
       await notifier.searchChannels('  seed  ');
       expect(repository.searchQueries, ['seed']);
-      expect(container.read(channelViewModelProvider).data, hasLength(1));
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).data,
+        hasLength(1),
+      );
 
       await notifier.searchChannels('   ');
-      expect(container.read(channelViewModelProvider).status, Status.completed);
-      expect(container.read(channelViewModelProvider).data, isEmpty);
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).status,
+        Status.completed,
+      );
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
 
       await notifier.searchChannels('\t\n');
       await notifier.searchChannels('');
       expect(repository.searchQueries, ['seed']);
-      expect(container.read(channelViewModelProvider).data, isEmpty);
+      expect(
+        container.read(channelSearchSessionProvider(_testSessionKey)).data,
+        isEmpty,
+      );
     });
 
     test('a new search invalidates a pending top-channels response', () async {
@@ -220,14 +280,15 @@ void main() {
       final repository = _DeferredTopChannelsRepository(top)
         ..searchResults = [sampleChannel('search')];
       final container = _channelContainer(repository);
-      final notifier = container.read(channelViewModelProvider.notifier);
+      final notifier = container
+          .read(channelSearchSessionProvider(_testSessionKey).notifier);
 
       final topSearch = notifier.getTopChannels();
       await notifier.searchChannels('query');
       top.complete([sampleChannel('top')]);
       await topSearch;
 
-      final state = container.read(channelViewModelProvider);
+      final state = container.read(channelSearchSessionProvider(_testSessionKey));
       expect(state.status, Status.completed);
       expect(state.data?.single.collectionId, 'search');
     });

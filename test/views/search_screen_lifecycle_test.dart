@@ -18,11 +18,19 @@ class _SearchHarness {
     required this.container,
     required this.podcasts,
     required this.channels,
+    required this.sessionKey,
   });
 
   final ProviderContainer container;
   final FakePodcastRepository podcasts;
   final FakeChannelRepository channels;
+  final Object sessionKey;
+
+  ApiResponse<List<PodcastModel>> get podcastState =>
+      container.read(podcastSearchSessionProvider(sessionKey));
+
+  ApiResponse<List<ChannelModel>> get channelState =>
+      container.read(channelSearchSessionProvider(sessionKey));
 }
 
 Future<_SearchHarness> _pumpSearchScreen(
@@ -34,6 +42,7 @@ Future<_SearchHarness> _pumpSearchScreen(
   final podcasts = FakePodcastRepository()
     ..onFetchPodcastResults = onFetchPodcastResults;
   final channels = FakeChannelRepository()..onSearch = onSearchChannels;
+  final sessionKey = Object();
   final container = ProviderContainer(
     overrides: [
       podcastRepositoryProvider.overrideWithValue(podcasts),
@@ -48,13 +57,19 @@ Future<_SearchHarness> _pumpSearchScreen(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(home: SearchScreen(initialQuery: initialQuery)),
+      child: MaterialApp(
+        home: SearchScreen(
+          initialQuery: initialQuery,
+          searchSessionKey: sessionKey,
+        ),
+      ),
     ),
   );
   return _SearchHarness(
     container: container,
     podcasts: podcasts,
     channels: channels,
+    sessionKey: sessionKey,
   );
 }
 
@@ -116,10 +131,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
     expect(harness.podcasts.searchQueries, ['pending']);
-    expect(
-      harness.container.read(podcastViewModelProvider).status,
-      Status.loading,
-    );
+    expect(harness.podcastState.status, Status.loading);
     expect(find.byIcon(Icons.close), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.close));
@@ -127,17 +139,17 @@ void main() {
 
     expect(tester.widget<TextField>(field).controller?.text, isEmpty);
     expect(find.byIcon(Icons.close), findsNothing);
-    expect(harness.container.read(podcastViewModelProvider).status, Status.completed);
-    expect(harness.container.read(podcastViewModelProvider).data, isEmpty);
-    expect(harness.container.read(channelViewModelProvider).status, Status.completed);
-    expect(harness.container.read(channelViewModelProvider).data, isEmpty);
+    expect(harness.podcastState.status, Status.completed);
+    expect(harness.podcastState.data, isEmpty);
+    expect(harness.channelState.status, Status.completed);
+    expect(harness.channelState.data, isEmpty);
 
     pending.complete([samplePodcast('late')]);
     await tester.pump();
     await tester.pump();
 
-    expect(harness.container.read(podcastViewModelProvider).status, Status.completed);
-    expect(harness.container.read(podcastViewModelProvider).data, isEmpty);
+    expect(harness.podcastState.status, Status.completed);
+    expect(harness.podcastState.data, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
@@ -169,8 +181,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(harness.podcasts.searchQueries, isEmpty);
     expect(harness.channels.searchQueries, isEmpty);
-    expect(harness.container.read(podcastViewModelProvider).data, isEmpty);
-    expect(harness.container.read(channelViewModelProvider).data, isEmpty);
+    expect(harness.podcastState.data, isEmpty);
+    expect(harness.channelState.data, isEmpty);
   });
 
   testWidgets('disposing with an initial-query request pending is safe', (
@@ -184,10 +196,7 @@ void main() {
     );
 
     expect(harness.podcasts.searchQueries, ['initial']);
-    expect(
-      harness.container.read(podcastViewModelProvider).status,
-      Status.loading,
-    );
+    expect(harness.podcastState.status, Status.loading);
 
     await tester.pumpWidget(const SizedBox.shrink());
     pending.complete([samplePodcast('late')]);
@@ -224,9 +233,9 @@ void main() {
     pendingChannels.completeError(Exception('boom'));
     await tester.pump();
     await tester.pump();
-    expect(harness.container.read(podcastViewModelProvider).status, Status.completed);
-    expect(harness.container.read(podcastViewModelProvider).data, isEmpty);
-    expect(harness.container.read(channelViewModelProvider).status, Status.error);
+    expect(harness.podcastState.status, Status.completed);
+    expect(harness.podcastState.data, isEmpty);
+    expect(harness.channelState.status, Status.error);
 
     await tester.tap(find.text('القنوات'));
     await tester.pumpAndSettle();

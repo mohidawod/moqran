@@ -14,7 +14,18 @@ import 'channel_detail_screen.dart' as channel;
 
 class SearchScreen extends ConsumerStatefulWidget {
   final String initialQuery;
-  const SearchScreen({super.key, required this.initialQuery});
+
+  /// Optional identity shared by this screen's podcast and channel search sessions.
+  ///
+  /// Production callers should normally omit this. When supplied, for example
+  /// by tests, it must be unique and stable for the lifetime of this mounted
+  /// [SearchScreen] state.
+  final Object? searchSessionKey;
+  const SearchScreen({
+    super.key,
+    required this.initialQuery,
+    this.searchSessionKey,
+  });
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -26,6 +37,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   String _query = '';
   late TabController _tabController;
   final FocusNode _focusNode = FocusNode();
+  late final Object _sessionKey = widget.searchSessionKey ?? Object();
   Timer? _debounceTimer;
 
   @override
@@ -65,8 +77,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     if (_query != _controller.text) {
       setState(() => _query = _controller.text);
     }
-    ref.read(podcastViewModelProvider.notifier).search(q);
-    ref.read(channelViewModelProvider.notifier).searchChannels(q);
+    ref.read(podcastSearchSessionProvider(_sessionKey).notifier).search(q);
+    ref.read(channelSearchSessionProvider(_sessionKey).notifier).searchChannels(q);
   }
 
   void _onSearchChanged(String query) {
@@ -86,8 +98,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   }
 
   void _resetSearchResults() {
-    ref.read(podcastViewModelProvider.notifier).resetSearch();
-    ref.read(channelViewModelProvider.notifier).resetSearch();
+    ref.read(podcastSearchSessionProvider(_sessionKey).notifier).resetSearch();
+    ref.read(channelSearchSessionProvider(_sessionKey).notifier).resetSearch();
   }
 
   void _clearSearch() {
@@ -103,8 +115,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   @override
   Widget build(BuildContext context) {
-    final episodes = ref.watch(podcastViewModelProvider);
-    final channels = ref.watch(channelViewModelProvider);
+    final episodes = ref.watch(podcastSearchSessionProvider(_sessionKey));
+    final channels = ref.watch(channelSearchSessionProvider(_sessionKey));
     final theme = Theme.of(context);
 
     return Scaffold(
