@@ -17,14 +17,6 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
-  void initState() {
-    super.initState();
-    Future.microtask(() {
-      ref.read(homeDataProvider.notifier).loadHomeData();
-    });
-  }
-
-  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();

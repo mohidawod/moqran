@@ -61,6 +61,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _playCurrentPodcast() async {
     if (!_isInitialized || _hasError || !mounted) return;
+    final audioPlayerService = _audioPlayerService;
     
     // التحقق من وجود نسخة محملة مسبقاً وتحديث النموذج إن وجدت
     final downloads = ref.read(downloadNotifierProvider);
@@ -88,7 +89,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
 
     try {
-      await _audioPlayerService.playAudio(
+      await audioPlayerService.playAudio(
         audioUrl,
         title: _currentPodcastModel.trackName,
         trackId: _currentPodcastModel.trackId,
@@ -96,7 +97,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       );
       
       if (_currentPodcastModel.lastPosition > 0) {
-        await _audioPlayerService.player.seek(Duration(seconds: _currentPodcastModel.lastPosition));
+        await audioPlayerService.player.seek(Duration(seconds: _currentPodcastModel.lastPosition));
         debugPrint('تم استعادة موضع التوقف: ${_currentPodcastModel.lastPosition} ثانية');
       }
     } catch (e) {

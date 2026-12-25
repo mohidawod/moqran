@@ -25,6 +25,8 @@ class HiveService {
     await Hive.openBox(_settingsBoxName);
   }
 
+  Future<void> initialize() => init();
+
   Future<void> initChannelModel() async {
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(ChannelModelAdapter());

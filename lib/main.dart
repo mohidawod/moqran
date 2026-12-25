@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
-import 'package:moqran/core/services/hive_service.dart';
 import 'package:moqran/providers/app_providers.dart';
 import 'package:moqran/views/main_navigation_screen.dart';
 import 'package:moqran/core/theme/app_theme.dart';
@@ -53,9 +52,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _initializeApp() async {
+    final hiveService = ref.read(hiveServiceProvider);
+    final notificationService = ref.read(notificationServiceProvider);
+
     // ✅ تهيئة HiveService
     try {
-      await HiveService.init();
+      await hiveService.initialize();
       debugPrint("✅ تمت تهيئة قاعدة بيانات Hive بنجاح.");
     } catch (e) {
       debugPrint("❌ خطأ أثناء تهيئة Hive: $e");
@@ -63,7 +65,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
     // ✅ تسجيل Adapter لـ ChannelModel
     try {
-      await ref.read(hiveServiceProvider).initChannelModel();
+      await hiveService.initChannelModel();
       debugPrint("✅ تمت تهيئة صندوق القنوات بنجاح.");
     } catch (e) {
       debugPrint("❌ خطأ أثناء تهيئة صندوق القنوات: $e");
@@ -71,7 +73,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
     // ✅ تهيئة الإشعارات
     try {
-      await ref.read(notificationServiceProvider).initNotification();
+      await notificationService.initNotification();
       debugPrint("✅ تمت تهيئة خدمة الإشعارات بنجاح.");
     } catch (e) {
       debugPrint("❌ فشلت تهيئة خدمة الإشعارات: $e");
