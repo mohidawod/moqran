@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moqran/providers/favorites_provider.dart';
-import 'package:moqran/view_models/channel_view_model.dart';
+import 'package:moqran/view_models/channel_subscription_view_model.dart';
 import 'package:moqran/views/player_screen.dart' as player;
 import 'package:moqran/views/channel_detail_screen.dart' as channel;
 import 'package:moqran/views/downloads_screen.dart';
@@ -14,7 +14,8 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTickerProviderStateMixin {
+class _LibraryScreenState extends ConsumerState<LibraryScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -52,9 +53,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
             tooltip: 'الحلقات المحملة',
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (context) => const DownloadsScreen(),
-              ),
+              MaterialPageRoute(builder: (context) => const DownloadsScreen()),
             ),
           ),
         ],
@@ -100,10 +99,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
       ),
       body: TabBarView(
         controller: _tabController,
-        children: [
-          _buildFavoritesTab(),
-          _buildChannelsTab(),
-        ],
+        children: [_buildFavoritesTab(), _buildChannelsTab()],
       ),
     );
   }
@@ -213,9 +209,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
           },
         );
       },
-      loading: () => const Center(
-        child: CircularProgressIndicator.adaptive(),
-      ),
+      loading: () => const Center(child: CircularProgressIndicator.adaptive()),
       error: (error, stack) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -224,7 +218,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.error.withValues(alpha: 0.08),
+                color: Theme.of(
+                  context,
+                ).colorScheme.error.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -236,9 +232,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
             const SizedBox(height: 20),
             Text(
               'حدث خطأ',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
@@ -256,7 +252,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
   // ==================== EPISODE CARD ====================
   Widget _buildEpisodeCard(PodcastModel podcast) {
     final theme = Theme.of(context);
-    final isFav = ref.read(favoritesNotifierProvider.notifier)
+    final isFav = ref
+        .read(favoritesNotifierProvider.notifier)
         .isPodcastFavorite(podcast.trackId);
 
     return Container(
@@ -319,21 +316,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
                   children: [
                     Text(
                       podcast.trackName,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        height: 1.3,
-                      ) ?? const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
+                      style:
+                          theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            height: 1.3,
+                          ) ??
+                          const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(Icons.mic_rounded, size: 13, color: theme.hintColor),
+                        Icon(
+                          Icons.mic_rounded,
+                          size: 13,
+                          color: theme.hintColor,
+                        ),
                         const SizedBox(width: 5),
                         Expanded(
                           child: Text(
@@ -359,11 +362,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
                 ),
                 child: IconButton(
                   icon: Icon(
-                    isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    isFav
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
                     color: theme.colorScheme.error,
                     size: 20,
                   ),
-                  onPressed: () => ref.read(favoritesNotifierProvider.notifier)
+                  onPressed: () => ref
+                      .read(favoritesNotifierProvider.notifier)
                       .toggleFavorite(podcast),
                   constraints: const BoxConstraints(
                     minWidth: 38,
@@ -397,7 +403,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => channel.ChannelDetailScreen(channel: channelItem),
+            builder: (context) =>
+                channel.ChannelDetailScreen(channel: channelItem),
           ),
         ),
         borderRadius: BorderRadius.circular(20),
@@ -443,14 +450,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
                   children: [
                     Text(
                       channelItem.collectionName,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        height: 1.3,
-                      ) ?? const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
+                      style:
+                          theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            height: 1.3,
+                          ) ??
+                          const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

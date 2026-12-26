@@ -13,10 +13,14 @@ abstract class ChannelLocalDataSource {
   Future<void> removeSubscribedChannel(String channelId);
   Future<bool> isSubscribed(String channelId);
   Future<List<PodcastModel>> getCachedChannelEpisodes(String channelId);
-  Future<void> cacheChannelEpisodes(List<PodcastModel> episodes, String channelId);
+  Future<void> cacheChannelEpisodes(
+    List<PodcastModel> episodes,
+    String channelId,
+  );
   Future<void> saveSubscribedChannelData(ChannelModel channel);
   Future<void> removeSubscribedChannelData(String channelId);
   Future<List<ChannelModel>> getSubscribedChannels();
+  Future<Set<String>> getLegacySubscribedChannelIds();
 }
 
 class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
@@ -52,9 +56,11 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
 
       if (cachedEntry != null && cachedEntry is Map) {
         final DateTime? timestamp = cachedEntry['timestamp'] as DateTime?;
-        final List<dynamic> channelsRaw = cachedEntry['data'] as List<dynamic>? ?? [];
+        final List<dynamic> channelsRaw =
+            cachedEntry['data'] as List<dynamic>? ?? [];
 
-        if (timestamp != null && DateTime.now().difference(timestamp) < _cacheTTL) {
+        if (timestamp != null &&
+            DateTime.now().difference(timestamp) < _cacheTTL) {
           return channelsRaw.whereType<ChannelModel>().toList();
         }
       }
@@ -89,7 +95,11 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
 
   @override
   Future<bool> isSubscribed(String channelId) async {
-    return _hiveService.isSubscribed(channelId);
+    if (channelId.trim().isEmpty) return false;
+    final box = await Hive.openBox<ChannelModel>(
+      _subscribedChannelsDataBoxName,
+    );
+    return box.containsKey(channelId) || _hiveService.isSubscribed(channelId);
   }
 
   @override
@@ -100,9 +110,11 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
 
       if (cachedEntry != null && cachedEntry is Map) {
         final DateTime? timestamp = cachedEntry['timestamp'] as DateTime?;
-        final List<dynamic> episodesRaw = cachedEntry['data'] as List<dynamic>? ?? [];
+        final List<dynamic> episodesRaw =
+            cachedEntry['data'] as List<dynamic>? ?? [];
 
-        if (timestamp != null && DateTime.now().difference(timestamp) < _cacheTTL) {
+        if (timestamp != null &&
+            DateTime.now().difference(timestamp) < _cacheTTL) {
           return episodesRaw.whereType<PodcastModel>().toList();
         }
       }
@@ -113,13 +125,13 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
   }
 
   @override
-  Future<void> cacheChannelEpisodes(List<PodcastModel> episodes, String channelId) async {
+  Future<void> cacheChannelEpisodes(
+    List<PodcastModel> episodes,
+    String channelId,
+  ) async {
     try {
       final Box box = await _getChannelBox();
-      await box.put(channelId, {
-        'data': episodes,
-        'timestamp': DateTime.now(),
-      });
+      await box.put(channelId, {'data': episodes, 'timestamp': DateTime.now()});
     } catch (e) {
       debugPrint('خطأ في حفظ كاش حلقات القناة: $e');
     }
@@ -127,45 +139,51 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
 
   @override
   Future<void> saveSubscribedChannelData(ChannelModel channel) async {
-    try {
-      await init();
-      final box = await Hive.openBox<ChannelModel>(
-        _subscribedChannelsDataBoxName,
+    if (channel.collectionId.trim().isEmpty) {
+      throw ArgumentError.value(
+        channel.collectionId,
+        'collectionId',
+        'Channel collectionId must not be empty',
       );
-      await box.put(channel.collectionId, channel);
-      debugPrint('✅ تم حفظ القناة: ${channel.collectionName}');
-    } catch (e) {
-      debugPrint('⚠️ خطأ في حفظ القناة: $e');
     }
+    final box = await Hive.openBox<ChannelModel>(
+      _subscribedChannelsDataBoxName,
+    );
+    await box.put(channel.collectionId, channel);
+    debugPrint('✅ تم حفظ القناة: ${channel.collectionName}');
   }
 
   @override
   Future<void> removeSubscribedChannelData(String channelId) async {
-    try {
-      await init();
-      final box = await Hive.openBox<ChannelModel>(
-        _subscribedChannelsDataBoxName,
+    if (channelId.trim().isEmpty) {
+      throw ArgumentError.value(
+        channelId,
+        'channelId',
+        'Channel collectionId must not be empty',
       );
-      await box.delete(channelId);
-      debugPrint('✅ تم حذف القناة: $channelId');
-    } catch (e) {
-      debugPrint('⚠️ خطأ في حذف القناة: $e');
     }
+    final box = await Hive.openBox<ChannelModel>(
+      _subscribedChannelsDataBoxName,
+    );
+    await box.delete(channelId);
+    debugPrint('✅ تم حذف القناة: $channelId');
   }
 
   @override
   Future<List<ChannelModel>> getSubscribedChannels() async {
-    try {
-      await init();
-      final box = await Hive.openBox<ChannelModel>(
-        _subscribedChannelsDataBoxName,
-      );
-      final channels = box.values.toList();
-      debugPrint('📦 تم جلب ${channels.length} قناة');
-      return channels;
-    } catch (e) {
-      debugPrint('⚠️ خطأ في جلب القنوات: $e');
-      return [];
-    }
+    final box = await Hive.openBox<ChannelModel>(
+      _subscribedChannelsDataBoxName,
+    );
+    final channels = box.values.toList();
+    debugPrint('📦 تم جلب ${channels.length} قناة');
+    return channels;
+  }
+
+  @override
+  Future<Set<String>> getLegacySubscribedChannelIds() async {
+    return _hiveService
+        .getAllSubscribedIds()
+        .where((id) => id.trim().isNotEmpty)
+        .toSet();
   }
 }

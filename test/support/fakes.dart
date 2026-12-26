@@ -185,6 +185,7 @@ class FakeChannelRepository implements ChannelRepository {
   final List<String> events;
   final List<String> searchQueries = [];
   final Set<String> subscribedIds = {};
+  final Map<String, ChannelModel> subscribedChannelData = {};
   List<ChannelModel> searchResults = [];
   List<ChannelModel> topChannels = [];
   int getTopChannelsCalls = 0;
@@ -203,20 +204,32 @@ class FakeChannelRepository implements ChannelRepository {
   }
 
   @override
-  Future<void> subscribeToChannel(String collectionId) async {
-    subscribedIds.add(collectionId);
-    events.add('repository.subscribe:$collectionId');
+  Future<void> subscribeToChannel(ChannelModel channel) async {
+    subscribedChannelData[channel.collectionId] = channel;
+    events.add('repository.subscribe:${channel.collectionId}');
   }
 
   @override
   Future<void> unsubscribeFromChannel(String collectionId) async {
     subscribedIds.remove(collectionId);
+    subscribedChannelData.remove(collectionId);
     events.add('repository.unsubscribe:$collectionId');
   }
 
   @override
   Future<bool> isSubscribed(String collectionId) async {
-    return subscribedIds.contains(collectionId);
+    return subscribedIds.contains(collectionId) ||
+        subscribedChannelData.containsKey(collectionId);
+  }
+
+  @override
+  Future<List<ChannelModel>> getSubscribedChannels() async {
+    return subscribedChannelData.values.toList();
+  }
+
+  @override
+  Future<Set<String>> getLegacySubscribedChannelIds() async {
+    return Set<String>.of(subscribedIds);
   }
 }
 
@@ -278,7 +291,8 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
 
   @override
   Future<bool> isSubscribed(String channelId) async {
-    return subscribedIds.contains(channelId);
+    return subscribedIds.contains(channelId) ||
+        subscribedChannelData.containsKey(channelId);
   }
 
   @override
@@ -309,6 +323,11 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
   @override
   Future<List<ChannelModel>> getSubscribedChannels() async {
     return subscribedChannelData.values.toList();
+  }
+
+  @override
+  Future<Set<String>> getLegacySubscribedChannelIds() async {
+    return Set<String>.of(subscribedIds);
   }
 }
 

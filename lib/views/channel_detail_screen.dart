@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/channel_model.dart';
+import '../view_models/channel_subscription_view_model.dart';
 
 class ChannelDetailScreen extends ConsumerWidget {
   final ChannelModel channel;
-  
+
   const ChannelDetailScreen({super.key, required this.channel});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final subscriptionState = ref.watch(channelSubscriptionProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -40,7 +42,7 @@ class ChannelDetailScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(height: 20),
-                
+
                 Container(
                   width: 180,
                   height: 180,
@@ -67,16 +69,19 @@ class ChannelDetailScreen extends ConsumerWidget {
                             width: 180,
                             height: 180,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              width: 180,
-                              height: 180,
-                              color: theme.primaryColor.withValues(alpha: 0.1),
-                              child: Icon(
-                                Icons.podcasts_rounded,
-                                size: 70,
-                                color: theme.primaryColor,
-                              ),
-                            ),
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                                  width: 180,
+                                  height: 180,
+                                  color: theme.primaryColor.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  child: Icon(
+                                    Icons.podcasts_rounded,
+                                    size: 70,
+                                    color: theme.primaryColor,
+                                  ),
+                                ),
                           )
                         : Container(
                             width: 180,
@@ -90,9 +95,9 @@ class ChannelDetailScreen extends ConsumerWidget {
                           ),
                   ),
                 ),
-                
+
                 const SizedBox(height: 28),
-                
+
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
@@ -107,9 +112,9 @@ class ChannelDetailScreen extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                
+
                 const SizedBox(height: 12),
-                
+
                 Text(
                   channel.artistName,
                   style: TextStyle(
@@ -120,9 +125,18 @@ class ChannelDetailScreen extends ConsumerWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                
-                const SizedBox(height: 32),
-                
+
+                const SizedBox(height: 24),
+
+                _buildSubscriptionAction(
+                  context,
+                  ref,
+                  theme,
+                  subscriptionState,
+                ),
+
+                const SizedBox(height: 24),
+
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(24),
@@ -169,9 +183,9 @@ class ChannelDetailScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                
+
                 const SizedBox(height: 32),
-                
+
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -192,11 +206,121 @@ class ChannelDetailScreen extends ConsumerWidget {
                     child: const Text('رجوع'),
                   ),
                 ),
-                
+
                 const SizedBox(height: 20),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubscriptionAction(
+    BuildContext context,
+    WidgetRef ref,
+    ThemeData theme,
+    AsyncValue<ChannelSubscriptionState> subscriptionState,
+  ) {
+    if (channel.collectionId.trim().isEmpty) {
+      return _buildSubscriptionButton(
+        theme,
+        label: 'معرّف القناة غير متوفر',
+        icon: Icons.info_outline_rounded,
+      );
+    }
+
+    if (subscriptionState.hasError) {
+      return Column(
+        children: [
+          Text(
+            'تعذر تحميل حالة المتابعة',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () {
+              ref.read(channelSubscriptionProvider.notifier).reload();
+            },
+            child: const Text('إعادة المحاولة'),
+          ),
+        ],
+      );
+    }
+
+    final data = subscriptionState.asData?.value;
+    if (data == null) {
+      return _buildSubscriptionButton(
+        theme,
+        label: 'جارٍ تحميل حالة المتابعة...',
+        loading: true,
+      );
+    }
+
+    final isSubscribed = data.isSubscribed(channel.collectionId);
+    final isPending = data.isPending(channel.collectionId);
+    if (isPending) {
+      return _buildSubscriptionButton(
+        theme,
+        label: 'جارٍ تحديث حالة المتابعة...',
+        loading: true,
+      );
+    }
+
+    return _buildSubscriptionButton(
+      theme,
+      label: isSubscribed ? 'إلغاء المتابعة' : 'متابعة القناة',
+      icon: isSubscribed
+          ? Icons.bookmark_remove_rounded
+          : Icons.bookmark_add_rounded,
+      onPressed: () async {
+        final controller = ref.read(channelSubscriptionProvider.notifier);
+        try {
+          if (isSubscribed) {
+            await controller.unsubscribeFromChannel(channel.collectionId);
+          } else {
+            await controller.subscribeToChannel(channel);
+          }
+        } catch (_) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('تعذر تحديث حالة المتابعة. حاول مرة أخرى.'),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  Widget _buildSubscriptionButton(
+    ThemeData theme, {
+    required String label,
+    IconData? icon,
+    bool loading = false,
+    VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: onPressed,
+        icon: loading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(icon, size: 18),
+        label: Text(label),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: theme.primaryColor,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(32),
+          ),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
     );

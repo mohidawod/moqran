@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moqran/providers/app_providers.dart';
 import 'package:moqran/providers/download_provider.dart';
 import 'package:moqran/providers/favorites_provider.dart';
-import 'package:moqran/view_models/channel_view_model.dart';
+import 'package:moqran/view_models/channel_subscription_view_model.dart';
 
 import '../support/fakes.dart';
 
@@ -67,70 +67,76 @@ void main() {
     });
 
     test(
-      'channel subscriptions write the identifier and full data separately',
+      'global subscription controller persists canonical records and updates state',
       () async {
         final events = <String>[];
         final repository = FakeChannelRepository(events: events);
-        final local = FakeChannelLocalDataSource(events: events);
         final container = ProviderContainer(
-          overrides: [
-            channelRepositoryProvider.overrideWithValue(repository),
-            channelLocalDataSourceProvider.overrideWithValue(local),
-          ],
+          overrides: [channelRepositoryProvider.overrideWithValue(repository)],
         );
         addTearDown(container.dispose);
 
+        final controller = container.read(channelSubscriptionProvider.notifier);
+        await controller.ready;
         final channel = sampleChannel('channel-1');
-        final notifier = container.read(channelViewModelProvider.notifier);
-        await notifier.subscribeToChannel(channel);
+        await controller.subscribeToChannel(channel);
 
-        expect(events, [
-          'repository.subscribe:channel-1',
-          'local.saveFull:channel-1',
-        ]);
-        expect(repository.subscribedIds, contains('channel-1'));
-        expect(local.subscribedChannelData['channel-1'], same(channel));
-        expect(await notifier.isSubscribed('channel-1'), isTrue);
+        expect(events, ['repository.subscribe:channel-1']);
+        expect(repository.subscribedChannelData['channel-1'], same(channel));
+        expect(repository.subscribedIds, isEmpty);
+        expect(controller.isSubscribed('channel-1'), isTrue);
         expect(
-          (await notifier.getSubscribedChannelsList()).single.collectionId,
+          container
+              .read(subscribedChannelsProvider)
+              .asData
+              ?.value
+              .single
+              .collectionId,
           'channel-1',
         );
 
-        await notifier.unsubscribeFromChannel('channel-1');
-        expect(repository.subscribedIds, isEmpty);
-        expect(local.subscribedChannelData, isEmpty);
-        expect(await notifier.isSubscribed('channel-1'), isFalse);
+        await controller.unsubscribeFromChannel('channel-1');
+        expect(repository.subscribedChannelData, isEmpty);
+        expect(controller.isSubscribed('channel-1'), isFalse);
+        expect(
+          container.read(subscribedChannelsProvider).asData?.value,
+          isEmpty,
+        );
       },
     );
 
     test(
-      'characterizes cached subscribedChannelsProvider after a subscription',
+      'subscribedChannelsProvider reacts to subscribe and unsubscribe',
       () async {
         final repository = FakeChannelRepository();
-        final local = FakeChannelLocalDataSource();
         final container = ProviderContainer(
-          overrides: [
-            channelRepositoryProvider.overrideWithValue(repository),
-            channelLocalDataSourceProvider.overrideWithValue(local),
-          ],
+          overrides: [channelRepositoryProvider.overrideWithValue(repository)],
         );
         addTearDown(container.dispose);
-
-        final notifier = container.read(channelViewModelProvider.notifier);
+        final controller = container.read(channelSubscriptionProvider.notifier);
+        await controller.ready;
         expect(
-          await container.read(subscribedChannelsProvider.future),
+          container.read(subscribedChannelsProvider).asData?.value,
           isEmpty,
         );
 
         final channel = sampleChannel('channel-2');
-        await notifier.subscribeToChannel(channel);
-
-        // Current behavior: the FutureProvider is cached until invalidated.
+        await controller.subscribeToChannel(channel);
         expect(
-          await container.read(subscribedChannelsProvider.future),
+          container
+              .read(subscribedChannelsProvider)
+              .asData
+              ?.value
+              .single
+              .collectionId,
+          'channel-2',
+        );
+
+        await controller.unsubscribeFromChannel('channel-2');
+        expect(
+          container.read(subscribedChannelsProvider).asData?.value,
           isEmpty,
         );
-        expect(local.subscribedChannelData, contains('channel-2'));
       },
     );
   });

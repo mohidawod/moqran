@@ -134,9 +134,7 @@ Future<_IsolationHarness> _pumpSearchRoot(
       podcastRepositoryProvider.overrideWithValue(podcasts),
       channelRepositoryProvider.overrideWithValue(channels),
       channelLocalDataSourceProvider.overrideWithValue(channelLocal),
-      audioPlayerServiceProvider.overrideWithValue(
-        _FakeAudioPlayerService(),
-      ),
+      audioPlayerServiceProvider.overrideWithValue(_FakeAudioPlayerService()),
       hiveServiceProvider.overrideWithValue(FakeHiveService()),
     ],
   );
@@ -182,10 +180,7 @@ Future<void> _pushSearch(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-Future<void> _popSearch(
-  WidgetTester tester,
-  _IsolationHarness harness,
-) async {
+Future<void> _popSearch(WidgetTester tester, _IsolationHarness harness) async {
   harness.navigatorKey.currentState!.pop();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
@@ -216,9 +211,7 @@ class _MainNavigationHarness {
       container.read(channelSearchSessionProvider(channelKey));
 }
 
-Future<_MainNavigationHarness> _pumpMainNavigation(
-  WidgetTester tester,
-) async {
+Future<_MainNavigationHarness> _pumpMainNavigation(WidgetTester tester) async {
   final podcasts = FakePodcastRepository()
     ..onFetchPodcastResults = (query) async => [
       samplePodcast('episode-$query', name: 'Episode $query'),
@@ -238,9 +231,7 @@ Future<_MainNavigationHarness> _pumpMainNavigation(
       channelLocalDataSourceProvider.overrideWithValue(
         FakeChannelLocalDataSource(),
       ),
-      audioPlayerServiceProvider.overrideWithValue(
-        _FakeAudioPlayerService(),
-      ),
+      audioPlayerServiceProvider.overrideWithValue(_FakeAudioPlayerService()),
       hiveServiceProvider.overrideWithValue(FakeHiveService()),
     ],
   );
@@ -263,112 +254,114 @@ Future<_MainNavigationHarness> _pumpMainNavigation(
 }
 
 void main() {
-  test('auto-dispose removes only the closed session and recreates it empty',
-      () async {
-    final podcasts = FakePodcastRepository()
-      ..onFetchPodcastResults = (query) async => [
-        samplePodcast('$query-episode', name: 'Episode $query'),
-      ];
-    final channels = FakeChannelRepository()
-      ..onSearch = (query) async => [
-        sampleChannel('$query-channel', name: 'Channel $query'),
-      ];
-    final container = ProviderContainer(
-      overrides: [
-        podcastRepositoryProvider.overrideWithValue(podcasts),
-        channelRepositoryProvider.overrideWithValue(channels),
-        channelLocalDataSourceProvider.overrideWithValue(
-          FakeChannelLocalDataSource(),
+  test(
+    'auto-dispose removes only the closed session and recreates it empty',
+    () async {
+      final podcasts = FakePodcastRepository()
+        ..onFetchPodcastResults = (query) async => [
+          samplePodcast('$query-episode', name: 'Episode $query'),
+        ];
+      final channels = FakeChannelRepository()
+        ..onSearch = (query) async => [
+          sampleChannel('$query-channel', name: 'Channel $query'),
+        ];
+      final container = ProviderContainer(
+        overrides: [
+          podcastRepositoryProvider.overrideWithValue(podcasts),
+          channelRepositoryProvider.overrideWithValue(channels),
+          channelLocalDataSourceProvider.overrideWithValue(
+            FakeChannelLocalDataSource(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final keyA = Object();
+      final keyB = Object();
+      final podcastSubA = container.listen(
+        podcastSearchSessionProvider(keyA),
+        (_, __) {},
+      );
+      final channelSubA = container.listen(
+        channelSearchSessionProvider(keyA),
+        (_, __) {},
+      );
+      final podcastSubB = container.listen(
+        podcastSearchSessionProvider(keyB),
+        (_, __) {},
+      );
+      final channelSubB = container.listen(
+        channelSearchSessionProvider(keyB),
+        (_, __) {},
+      );
+      final podcastA = container.read(
+        podcastSearchSessionProvider(keyA).notifier,
+      );
+      final channelA = container.read(
+        channelSearchSessionProvider(keyA).notifier,
+      );
+      final podcastB = container.read(
+        podcastSearchSessionProvider(keyB).notifier,
+      );
+      final channelB = container.read(
+        channelSearchSessionProvider(keyB).notifier,
+      );
+
+      expect(identical(podcastA, podcastB), isFalse);
+      expect(identical(channelA, channelB), isFalse);
+      await podcastA.search('alpha');
+      await channelA.searchChannels('alpha');
+      await podcastB.search('beta');
+      await channelB.searchChannels('beta');
+
+      final repositoryBefore = container.read(podcastRepositoryProvider);
+      final channelRepositoryBefore = container.read(channelRepositoryProvider);
+      podcastSubA.close();
+      channelSubA.close();
+      await container.pump();
+
+      expect(podcastA.mounted, isFalse);
+      expect(channelA.mounted, isFalse);
+      expect(podcastB.mounted, isTrue);
+      expect(channelB.mounted, isTrue);
+      expect(
+        container.read(podcastSearchSessionProvider(keyB)).data?.single.trackId,
+        'beta-episode',
+      );
+      expect(
+        container
+            .read(channelSearchSessionProvider(keyB))
+            .data
+            ?.single
+            .collectionId,
+        'beta-channel',
+      );
+      expect(
+        identical(container.read(podcastRepositoryProvider), repositoryBefore),
+        isTrue,
+      );
+      expect(
+        identical(
+          container.read(channelRepositoryProvider),
+          channelRepositoryBefore,
         ),
-      ],
-    );
-    addTearDown(container.dispose);
+        isTrue,
+      );
 
-    final keyA = Object();
-    final keyB = Object();
-    final podcastSubA = container.listen(
-      podcastSearchSessionProvider(keyA),
-      (_, __) {},
-    );
-    final channelSubA = container.listen(
-      channelSearchSessionProvider(keyA),
-      (_, __) {},
-    );
-    final podcastSubB = container.listen(
-      podcastSearchSessionProvider(keyB),
-      (_, __) {},
-    );
-    final channelSubB = container.listen(
-      channelSearchSessionProvider(keyB),
-      (_, __) {},
-    );
-    final podcastA = container.read(
-      podcastSearchSessionProvider(keyA).notifier,
-    );
-    final channelA = container.read(
-      channelSearchSessionProvider(keyA).notifier,
-    );
-    final podcastB = container.read(
-      podcastSearchSessionProvider(keyB).notifier,
-    );
-    final channelB = container.read(
-      channelSearchSessionProvider(keyB).notifier,
-    );
-
-    expect(identical(podcastA, podcastB), isFalse);
-    expect(identical(channelA, channelB), isFalse);
-    await podcastA.search('alpha');
-    await channelA.searchChannels('alpha');
-    await podcastB.search('beta');
-    await channelB.searchChannels('beta');
-
-    final repositoryBefore = container.read(podcastRepositoryProvider);
-    final channelRepositoryBefore = container.read(channelRepositoryProvider);
-    podcastSubA.close();
-    channelSubA.close();
-    await container.pump();
-
-    expect(podcastA.mounted, isFalse);
-    expect(channelA.mounted, isFalse);
-    expect(podcastB.mounted, isTrue);
-    expect(channelB.mounted, isTrue);
-    expect(
-      container.read(podcastSearchSessionProvider(keyB)).data?.single.trackId,
-      'beta-episode',
-    );
-    expect(
-      container
-          .read(channelSearchSessionProvider(keyB))
-          .data
-          ?.single
-          .collectionId,
-      'beta-channel',
-    );
-    expect(
-      identical(container.read(podcastRepositoryProvider), repositoryBefore),
-      isTrue,
-    );
-    expect(
-      identical(
-        container.read(channelRepositoryProvider),
-        channelRepositoryBefore,
-      ),
-      isTrue,
-    );
-
-    final freshPodcast = container.read(
-      podcastSearchSessionProvider(keyA).notifier,
-    );
-    final freshChannel = container.read(
-      channelSearchSessionProvider(keyA).notifier,
-    );
-    expect(identical(freshPodcast, podcastA), isFalse);
-    expect(identical(freshChannel, channelA), isFalse);
-    expect(container.read(podcastSearchSessionProvider(keyA)).data, isEmpty);
-    expect(container.read(channelSearchSessionProvider(keyA)).data, isEmpty);
-    expect(podcastSubB, isNotNull);
-    expect(channelSubB, isNotNull);
-  });
+      final freshPodcast = container.read(
+        podcastSearchSessionProvider(keyA).notifier,
+      );
+      final freshChannel = container.read(
+        channelSearchSessionProvider(keyA).notifier,
+      );
+      expect(identical(freshPodcast, podcastA), isFalse);
+      expect(identical(freshChannel, channelA), isFalse);
+      expect(container.read(podcastSearchSessionProvider(keyA)).data, isEmpty);
+      expect(container.read(channelSearchSessionProvider(keyA)).data, isEmpty);
+      expect(podcastSubB, isNotNull);
+      expect(channelSubB, isNotNull);
+    },
+  );
 
   testWidgets('mounted screens keep independent episode and channel results', (
     tester,
@@ -376,12 +369,7 @@ void main() {
     final harness = await _pumpSearchRoot(tester, initialQuery: 'alpha');
     await tester.pumpAndSettle();
     final keyB = Object();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyB,
-      initialQuery: 'beta',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyB, initialQuery: 'beta');
     await tester.pumpAndSettle();
 
     expect(harness.podcasts.searchQueries, ['alpha', 'beta']);
@@ -390,10 +378,7 @@ void main() {
       harness.podcastState(harness.rootKey).data?.single.trackName,
       'Episode alpha',
     );
-    expect(
-      harness.podcastState(keyB).data?.single.trackName,
-      'Episode beta',
-    );
+    expect(harness.podcastState(keyB).data?.single.trackName, 'Episode beta');
     expect(
       harness.channelState(harness.rootKey).data?.single.collectionName,
       'Channel alpha',
@@ -423,12 +408,7 @@ void main() {
     final harness = await _pumpSearchRoot(tester, initialQuery: 'alpha');
     await tester.pumpAndSettle();
     final keyB = Object();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyB,
-      initialQuery: 'beta',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyB, initialQuery: 'beta');
     await tester.pumpAndSettle();
 
     final rootPodcastBefore = harness.podcastState(harness.rootKey);
@@ -437,10 +417,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(harness.podcasts.searchQueries, ['alpha', 'beta', 'gamma']);
-    expect(
-      harness.podcastState(keyB).data?.single.trackName,
-      'Episode gamma',
-    );
+    expect(harness.podcastState(keyB).data?.single.trackName, 'Episode gamma');
     expect(
       harness.channelState(keyB).data?.single.collectionName,
       'Channel gamma',
@@ -498,12 +475,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final keyB = Object();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyB,
-      initialQuery: 'beta',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyB, initialQuery: 'beta');
     await tester.pump();
 
     final rootPodcastNotifier = harness.container.read(
@@ -574,12 +546,7 @@ void main() {
     expect(podcastRequests, hasLength(1));
     expect(channelRequests, hasLength(1));
     final keyB = Object();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyB,
-      initialQuery: 'same',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyB, initialQuery: 'same');
     expect(podcastRequests, hasLength(2));
     expect(channelRequests, hasLength(2));
     expect(harness.podcasts.searchQueries, ['same', 'same']);
@@ -602,10 +569,7 @@ void main() {
       harness.podcastState(harness.rootKey).data?.single.trackId,
       'root-episode',
     );
-    expect(
-      harness.podcastState(keyB).data?.single.trackId,
-      'pushed-episode',
-    );
+    expect(harness.podcastState(keyB).data?.single.trackId, 'pushed-episode');
     expect(
       harness.channelState(harness.rootKey).data?.single.collectionId,
       'root-channel',
@@ -623,19 +587,9 @@ void main() {
     await tester.pumpAndSettle();
     final keyB = Object();
     final keyC = Object();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyB,
-      initialQuery: 'beta',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyB, initialQuery: 'beta');
     await tester.pumpAndSettle();
-    await _pushSearch(
-      tester,
-      harness,
-      sessionKey: keyC,
-      initialQuery: 'gamma',
-    );
+    await _pushSearch(tester, harness, sessionKey: keyC, initialQuery: 'gamma');
     await tester.pumpAndSettle();
 
     for (final (key, expected) in [
@@ -678,10 +632,7 @@ void main() {
     expect(bChannelNotifier.mounted, isTrue);
     expect(rootPodcastNotifier.mounted, isTrue);
     expect(rootChannelNotifier.mounted, isTrue);
-    expect(
-      harness.podcastState(keyB).data?.single.trackName,
-      'Episode beta',
-    );
+    expect(harness.podcastState(keyB).data?.single.trackName, 'Episode beta');
     expect(
       harness.channelState(keyB).data?.single.collectionName,
       'Channel beta',
@@ -706,24 +657,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.podcasts.searchQueries, ['alpha']);
     expect(harness.channels.searchQueries, ['alpha']);
-    final episodeData =
-        harness.podcastState(harness.rootKey).data;
-    final channelData =
-        harness.channelState(harness.rootKey).data;
+    final episodeData = harness.podcastState(harness.rootKey).data;
+    final channelData = harness.channelState(harness.rootKey).data;
 
     await tester.tap(find.text('القنوات'));
     await tester.pumpAndSettle();
     expect(find.text('Channel alpha'), findsOneWidget);
     expect(harness.podcasts.searchQueries, ['alpha']);
     expect(harness.channels.searchQueries, ['alpha']);
-    expect(
-      harness.podcastState(harness.rootKey).data,
-      same(episodeData),
-    );
-    expect(
-      harness.channelState(harness.rootKey).data,
-      same(channelData),
-    );
+    expect(harness.podcastState(harness.rootKey).data, same(episodeData));
+    expect(harness.channelState(harness.rootKey).data, same(channelData));
 
     await tester.tap(find.text('الحلقات'));
     await tester.pumpAndSettle();
@@ -761,21 +704,23 @@ void main() {
   testWidgets('LibraryScreen still reads global subscribed channels', (
     tester,
   ) async {
-    final harness = await _pumpSearchRoot(tester, initialQuery: 'alpha');
-    await tester.pumpAndSettle();
     final subscribed = sampleChannel(
       'subscribed-channel',
       name: 'Subscribed Channel',
     );
-    harness.channelLocal.subscribedChannelData[subscribed.collectionId] =
-        subscribed;
+    final repository = FakeChannelRepository()
+      ..subscribedChannelData[subscribed.collectionId] = subscribed;
+    final container = ProviderContainer(
+      overrides: [
+        channelRepositoryProvider.overrideWithValue(repository),
+        hiveServiceProvider.overrideWithValue(FakeHiveService()),
+      ],
+    );
+    addTearDown(container.dispose);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    await tester.pump();
     await tester.pumpWidget(
       UncontrolledProviderScope(
-        container: harness.container,
+        container: container,
         child: const MaterialApp(home: LibraryScreen()),
       ),
     );
@@ -856,10 +801,7 @@ void main() {
         harness.podcastState(rootPodcastKey).data?.single.trackName,
         'Root episode',
       );
-      expect(
-        harness.podcastState(pushedPodcastKey).status,
-        Status.loading,
-      );
+      expect(harness.podcastState(pushedPodcastKey).status, Status.loading);
 
       podcastRequests[1].complete([
         samplePodcast('pushed-episode', name: 'Pushed episode'),

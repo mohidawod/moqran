@@ -139,14 +139,17 @@ void main() {
 
         final repository = container.read(channelRepositoryProvider);
         final results = await repository.searchChannels('history');
-        await repository.subscribeToChannel('channel-1');
+        final channel = sampleChannel('channel-1');
+        await repository.subscribeToChannel(channel);
 
         expect(results.map((item) => item.collectionId), ['channel-1']);
         expect(
           local.cachedChannelsByQuery['history']?.single.collectionId,
           'channel-1',
         );
-        expect(local.subscribedIds, contains('channel-1'));
+        expect(local.subscribedChannelData['channel-1'], same(channel));
+        expect(local.subscribedIds, isEmpty);
+        expect(await repository.isSubscribed('channel-1'), isTrue);
       },
     );
 
