@@ -2,16 +2,14 @@
 import 'package:hive/hive.dart';
 import 'package:flutter/foundation.dart';
 import '../models/podcast_model.dart';
+import '../models/channel_model.dart';
 import '../../core/services/hive_service.dart';
 
 class CachedHomeData {
   final List<PodcastModel> topEpisodes;
-  final List<PodcastModel> topChannels;
+  final List<ChannelModel> topChannels;
 
-  CachedHomeData({
-    required this.topEpisodes,
-    required this.topChannels,
-  });
+  CachedHomeData({required this.topEpisodes, required this.topChannels});
 }
 
 abstract class PodcastLocalDataSource {
@@ -20,7 +18,10 @@ abstract class PodcastLocalDataSource {
   Future<List<PodcastModel>> getRecentlyPlayed();
   Future<void> saveRecentlyPlayed(PodcastModel podcast);
   Future<void> updateLastPosition(String trackId, int position);
-  Future<void> cacheHomeData(List<PodcastModel> topEpisodes, List<PodcastModel> topChannels);
+  Future<void> cacheHomeData(
+    List<PodcastModel> topEpisodes,
+    List<ChannelModel> topChannels,
+  );
   Future<CachedHomeData> getCachedHomeData();
 }
 
@@ -59,9 +60,11 @@ class PodcastLocalDataSourceImpl implements PodcastLocalDataSource {
 
       if (cachedEntry != null && cachedEntry is Map) {
         final DateTime? timestamp = cachedEntry['timestamp'] as DateTime?;
-        final List<dynamic> podcastsRaw = cachedEntry['data'] as List<dynamic>? ?? [];
+        final List<dynamic> podcastsRaw =
+            cachedEntry['data'] as List<dynamic>? ?? [];
 
-        if (timestamp != null && DateTime.now().difference(timestamp) < _cacheTTL) {
+        if (timestamp != null &&
+            DateTime.now().difference(timestamp) < _cacheTTL) {
           return podcastsRaw.whereType<PodcastModel>().toList();
         }
       }
@@ -75,10 +78,7 @@ class PodcastLocalDataSourceImpl implements PodcastLocalDataSource {
   Future<void> cachePodcasts(List<PodcastModel> podcasts, String query) async {
     try {
       final Box box = await _getPodcastsBox();
-      await box.put(query, {
-        'data': podcasts,
-        'timestamp': DateTime.now(),
-      });
+      await box.put(query, {'data': podcasts, 'timestamp': DateTime.now()});
     } catch (e) {
       debugPrint('خطأ في حفظ كاش الحلقات: $e');
     }
@@ -100,7 +100,10 @@ class PodcastLocalDataSourceImpl implements PodcastLocalDataSource {
   }
 
   @override
-  Future<void> cacheHomeData(List<PodcastModel> topEpisodes, List<PodcastModel> topChannels) async {
+  Future<void> cacheHomeData(
+    List<PodcastModel> topEpisodes,
+    List<ChannelModel> topChannels,
+  ) async {
     try {
       final Box box = await _getHomeDataBox();
       await box.put(_cachedTopEpisodesKey, topEpisodes);
@@ -117,7 +120,8 @@ class PodcastLocalDataSourceImpl implements PodcastLocalDataSource {
       final Box box = await _getHomeDataBox();
       final DateTime? timestamp = box.get(_homeDataTimestampKey) as DateTime?;
 
-      if (timestamp == null || DateTime.now().difference(timestamp) > _cacheTTL) {
+      if (timestamp == null ||
+          DateTime.now().difference(timestamp) > _cacheTTL) {
         return CachedHomeData(topEpisodes: [], topChannels: []);
       }
 
@@ -125,13 +129,13 @@ class PodcastLocalDataSourceImpl implements PodcastLocalDataSource {
       final dynamic topChannelsRaw = box.get(_cachedTopChannelsKey);
 
       List<PodcastModel> topEpisodes = [];
-      List<PodcastModel> topChannels = [];
+      List<ChannelModel> topChannels = [];
 
       if (topEpisodesRaw is List) {
         topEpisodes = topEpisodesRaw.whereType<PodcastModel>().toList();
       }
       if (topChannelsRaw is List) {
-        topChannels = topChannelsRaw.whereType<PodcastModel>().toList();
+        topChannels = topChannelsRaw.whereType<ChannelModel>().toList();
       }
 
       return CachedHomeData(topEpisodes: topEpisodes, topChannels: topChannels);

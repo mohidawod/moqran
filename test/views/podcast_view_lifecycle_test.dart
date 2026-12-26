@@ -9,6 +9,7 @@ import '../support/fakes.dart';
 void main() {
   testWidgets('PodcastView initializes home data exactly once', (tester) async {
     final repository = FakePodcastRepository();
+    final channelRepository = FakeChannelRepository();
     final network = FakeNetworkService();
     addTearDown(network.dispose);
 
@@ -16,6 +17,7 @@ void main() {
       ProviderScope(
         overrides: [
           podcastRepositoryProvider.overrideWithValue(repository),
+          channelRepositoryProvider.overrideWithValue(channelRepository),
           networkServiceProvider.overrideWithValue(network),
         ],
         child: const MaterialApp(home: PodcastView()),

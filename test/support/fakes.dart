@@ -45,6 +45,7 @@ class FakePodcastRepository implements PodcastRepository {
   int getCachedHomeDataCalls = 0;
   int cacheHomeDataCalls = 0;
   int saveRecentlyPlayedCalls = 0;
+  List<ChannelModel> cachedTopChannels = [];
 
   @override
   Future<List<PodcastModel>> fetchPodcastResults(String query) {
@@ -88,9 +89,10 @@ class FakePodcastRepository implements PodcastRepository {
   @override
   Future<void> cacheHomeData(
     List<PodcastModel> topEpisodes,
-    List<PodcastModel> topChannels,
+    List<ChannelModel> topChannels,
   ) async {
     cacheHomeDataCalls++;
+    cachedTopChannels = List.of(topChannels);
   }
 }
 
@@ -162,7 +164,7 @@ class FakePodcastLocalDataSource implements PodcastLocalDataSource {
   @override
   Future<void> cacheHomeData(
     List<PodcastModel> topEpisodes,
-    List<PodcastModel> topChannels,
+    List<ChannelModel> topChannels,
   ) async {
     cacheHomeDataCalls++;
     cachedHomeData = CachedHomeData(
@@ -185,6 +187,7 @@ class FakeChannelRepository implements ChannelRepository {
   final Set<String> subscribedIds = {};
   List<ChannelModel> searchResults = [];
   List<ChannelModel> topChannels = [];
+  int getTopChannelsCalls = 0;
   Future<List<ChannelModel>> Function(String query)? onSearch;
 
   @override
@@ -195,6 +198,7 @@ class FakeChannelRepository implements ChannelRepository {
 
   @override
   Future<List<ChannelModel>> getTopChannels() async {
+    getTopChannelsCalls++;
     return topChannels;
   }
 

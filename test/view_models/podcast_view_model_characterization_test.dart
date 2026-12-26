@@ -11,48 +11,55 @@ import '../support/fakes.dart';
 
 void main() {
   group('PodcastViewModel characterization', () {
-    test('a newer search result is kept when an older response arrives', () async {
-      final repository = FakePodcastRepository();
-      final firstResponse = Completer<List<PodcastModel>>();
-      final secondResponse = Completer<List<PodcastModel>>();
-      repository.onFetchPodcastResults = (query) {
-        return query == 'first' ? firstResponse.future : secondResponse.future;
-      };
-      final container = ProviderContainer(
-        overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
-      );
-      final sessionKey = Object();
-      container.listen(
-        podcastSearchSessionProvider(sessionKey),
-        (_, __) {},
-      );
-      addTearDown(container.dispose);
+    test(
+      'a newer search result is kept when an older response arrives',
+      () async {
+        final repository = FakePodcastRepository();
+        final firstResponse = Completer<List<PodcastModel>>();
+        final secondResponse = Completer<List<PodcastModel>>();
+        repository.onFetchPodcastResults = (query) {
+          return query == 'first'
+              ? firstResponse.future
+              : secondResponse.future;
+        };
+        final container = ProviderContainer(
+          overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
+        );
+        final sessionKey = Object();
+        container.listen(podcastSearchSessionProvider(sessionKey), (_, __) {});
+        addTearDown(container.dispose);
 
-      final notifier = container
-          .read(podcastSearchSessionProvider(sessionKey).notifier);
-      final firstSearch = notifier.search('first');
-      final secondSearch = notifier.search('second');
+        final notifier = container.read(
+          podcastSearchSessionProvider(sessionKey).notifier,
+        );
+        final firstSearch = notifier.search('first');
+        final secondSearch = notifier.search('second');
 
-      secondResponse.complete([samplePodcast('second-result')]);
-      await secondSearch;
-      expect(
-        container.read(podcastSearchSessionProvider(sessionKey)).data
-            ?.single
-            .trackId,
-        'second-result',
-      );
+        secondResponse.complete([samplePodcast('second-result')]);
+        await secondSearch;
+        expect(
+          container
+              .read(podcastSearchSessionProvider(sessionKey))
+              .data
+              ?.single
+              .trackId,
+          'second-result',
+        );
 
-      firstResponse.complete([samplePodcast('first-result')]);
-      await firstSearch;
+        firstResponse.complete([samplePodcast('first-result')]);
+        await firstSearch;
 
-      // The older response belongs to a superseded request generation.
-      expect(
-        container.read(podcastSearchSessionProvider(sessionKey)).data
-            ?.single
-            .trackId,
-        'second-result',
-      );
-    });
+        // The older response belongs to a superseded request generation.
+        expect(
+          container
+              .read(podcastSearchSessionProvider(sessionKey))
+              .data
+              ?.single
+              .trackId,
+          'second-result',
+        );
+      },
+    );
 
     test('Arabic repository errors currently become a generic error', () async {
       final repository = FakePodcastRepository()
@@ -63,10 +70,7 @@ void main() {
         overrides: [podcastRepositoryProvider.overrideWithValue(repository)],
       );
       final sessionKey = Object();
-      container.listen(
-        podcastSearchSessionProvider(sessionKey),
-        (_, __) {},
-      );
+      container.listen(podcastSearchSessionProvider(sessionKey), (_, __) {});
       addTearDown(container.dispose);
 
       await container
@@ -83,7 +87,7 @@ void main() {
     test('clears an explicitly passed null error', () {
       final state = HomeDataState(
         topEpisodes: [samplePodcast('episode')],
-        topChannels: [samplePodcast('channel')],
+        topChannels: [sampleChannel('channel')],
         recentlyPlayed: [samplePodcast('recent')],
         error: 'old error',
         isOffline: true,

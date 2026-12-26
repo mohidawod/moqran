@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'search_screen.dart';
 import '../view_models/podcast_view_model.dart';
+import '../data/models/channel_model.dart';
 import '../data/models/podcast_model.dart';
+import 'channel_detail_screen.dart';
 import 'player_screen.dart';
 import 'about_screen.dart';
 
@@ -40,7 +42,10 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                 child: Container(
                   width: double.infinity,
                   color: Colors.orange[700],
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 16,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -106,7 +111,8 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => SearchScreen(initialQuery: query.trim()),
+                                  builder: (context) =>
+                                      SearchScreen(initialQuery: query.trim()),
                                 ),
                               );
                               _searchController.clear();
@@ -114,11 +120,19 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                           },
                           enabled: !homeState.isOffline,
                           decoration: InputDecoration(
-                            hintText: homeState.isOffline ? 'غير متصل - لا يمكن البحث' : 'ابحث عن بودكاست...',
+                            hintText: homeState.isOffline
+                                ? 'غير متصل - لا يمكن البحث'
+                                : 'ابحث عن بودكاست...',
                             hintStyle: TextStyle(color: theme.hintColor),
-                            prefixIcon: Icon(Icons.search, color: theme.hintColor),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: theme.hintColor,
+                            ),
                             border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
                           ),
                         ),
                       ),
@@ -128,7 +142,9 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
               ),
             ),
 
-            if (homeState.isLoading && homeState.recentlyPlayed.isEmpty && homeState.topEpisodes.isEmpty)
+            if (homeState.isLoading &&
+                homeState.recentlyPlayed.isEmpty &&
+                homeState.topEpisodes.isEmpty)
               const SliverFillRemaining(
                 child: Center(
                   child: Column(
@@ -141,8 +157,9 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                   ),
                 ),
               )
-            
-            else if (homeState.error != null && homeState.topEpisodes.isEmpty && homeState.topChannels.isEmpty)
+            else if (homeState.error != null &&
+                homeState.topEpisodes.isEmpty &&
+                homeState.topChannels.isEmpty)
               SliverFillRemaining(
                 child: Center(
                   child: Column(
@@ -151,15 +168,19 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                       Icon(Icons.wifi_off, size: 64, color: Colors.grey[400]),
                       const SizedBox(height: 16),
                       Text(
-                        homeState.isOffline ? 'لا توجد بيانات مخزنة' : 'لا يوجد اتصال بالإنترنت',
+                        homeState.isOffline
+                            ? 'لا توجد بيانات مخزنة'
+                            : 'لا يوجد اتصال بالإنترنت',
                         style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        homeState.isOffline 
+                        homeState.isOffline
                             ? 'قم بتشغيل التطبيق مرة أخرى عند توفر الإنترنت'
                             : 'تأكد من اتصالك بالإنترنت ثم حاول مرة أخرى',
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.hintColor,
+                        ),
                       ),
                       const SizedBox(height: 24),
                       ElevatedButton.icon(
@@ -180,7 +201,6 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                   ),
                 ),
               )
-            
             else ...[
               if (homeState.recentlyPlayed.isNotEmpty)
                 SliverToBoxAdapter(
@@ -194,13 +214,10 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                     ),
                   ),
                 ),
-              
+
               if (homeState.recentlyPlayed.isNotEmpty)
                 SliverToBoxAdapter(
-                  child: _buildHorizontalList(
-                    items: homeState.recentlyPlayed,
-                    type: ListType.episode,
-                  ),
+                  child: _buildHorizontalList(items: homeState.recentlyPlayed),
                 ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -208,8 +225,12 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
               if (homeState.topEpisodes.isNotEmpty)
                 SliverToBoxAdapter(
                   child: _buildSectionHeader(
-                    title: homeState.isOffline ? 'أبرز الحلقات (مخزنة)' : 'أبرز الحلقات',
-                    subtitle: homeState.isOffline ? 'بيانات من التخزين المحلي' : 'الأكثر استماعاً هذا الأسبوع',
+                    title: homeState.isOffline
+                        ? 'أبرز الحلقات (مخزنة)'
+                        : 'أبرز الحلقات',
+                    subtitle: homeState.isOffline
+                        ? 'بيانات من التخزين المحلي'
+                        : 'الأكثر استماعاً هذا الأسبوع',
                     onSeeAll: () => _navigateToAllEpisodes(
                       context,
                       'أبرز الحلقات',
@@ -217,13 +238,10 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                     ),
                   ),
                 ),
-              
+
               if (homeState.topEpisodes.isNotEmpty)
                 SliverToBoxAdapter(
-                  child: _buildHorizontalList(
-                    items: homeState.topEpisodes,
-                    type: ListType.episode,
-                  ),
+                  child: _buildHorizontalList(items: homeState.topEpisodes),
                 ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -231,8 +249,12 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
               if (homeState.topChannels.isNotEmpty)
                 SliverToBoxAdapter(
                   child: _buildSectionHeader(
-                    title: homeState.isOffline ? 'قنوات مميزة (مخزنة)' : 'قنوات مميزة',
-                    subtitle: homeState.isOffline ? 'بيانات من التخزين المحلي' : 'اكتشف قنوات جديدة',
+                    title: homeState.isOffline
+                        ? 'قنوات مميزة (مخزنة)'
+                        : 'قنوات مميزة',
+                    subtitle: homeState.isOffline
+                        ? 'بيانات من التخزين المحلي'
+                        : 'اكتشف قنوات جديدة',
                     onSeeAll: () => _navigateToAllChannels(
                       context,
                       'أبرز القنوات',
@@ -240,13 +262,10 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                     ),
                   ),
                 ),
-              
+
               if (homeState.topChannels.isNotEmpty)
                 SliverToBoxAdapter(
-                  child: _buildHorizontalList(
-                    items: homeState.topChannels,
-                    type: ListType.channel,
-                  ),
+                  child: _buildChannelList(items: homeState.topChannels),
                 ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -263,7 +282,7 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
     required VoidCallback onSeeAll,
   }) {
     final theme = Theme.of(context);
-    
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
@@ -312,25 +331,29 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
     );
   }
 
-  Widget _buildHorizontalList({
-    required List<PodcastModel> items,
-    required ListType type,
-  }) {
-    final height = type == ListType.episode ? 230.0 : 120.0;
-    
+  Widget _buildHorizontalList({required List<PodcastModel> items}) {
     return SizedBox(
-      height: height,
+      height: 230,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         itemCount: items.length > 10 ? 10 : items.length,
         itemBuilder: (context, index) {
-          final item = items[index];
-          if (type == ListType.episode) {
-            return _buildEpisodeCard(item);
-          } else {
-            return _buildChannelCard(item);
-          }
+          return _buildEpisodeCard(items[index]);
+        },
+      ),
+    );
+  }
+
+  Widget _buildChannelList({required List<ChannelModel> items}) {
+    return SizedBox(
+      height: 120,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: items.length > 10 ? 10 : items.length,
+        itemBuilder: (context, index) {
+          return _buildChannelCard(items[index]);
         },
       ),
     );
@@ -338,12 +361,13 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
 
   Widget _buildEpisodeCard(PodcastModel episode) {
     final theme = Theme.of(context);
-    
+
     final imageUrl = episode.artworkUrl100;
-    final hasValidImage = imageUrl.isNotEmpty && 
+    final hasValidImage =
+        imageUrl.isNotEmpty &&
         imageUrl.startsWith('http') &&
         !imageUrl.contains('null');
-    
+
     return GestureDetector(
       onTap: () => _navigateToPlayer(episode),
       child: Container(
@@ -365,14 +389,17 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
               child: hasValidImage
                   ? Image.network(
                       imageUrl,
                       height: 140,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => _buildImagePlaceholder(theme),
+                      errorBuilder: (context, error, stackTrace) =>
+                          _buildImagePlaceholder(theme),
                       loadingBuilder: (context, child, loadingProgress) {
                         if (loadingProgress == null) return child;
                         return Container(
@@ -386,7 +413,7 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                     )
                   : _buildImagePlaceholder(theme),
             ),
-            
+
             Padding(
               padding: const EdgeInsets.all(8),
               child: Column(
@@ -417,16 +444,27 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Icon(Icons.play_circle_outline, size: 10, color: theme.primaryColor),
+                        Icon(
+                          Icons.play_circle_outline,
+                          size: 10,
+                          color: theme.primaryColor,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(2),
                             child: LinearProgressIndicator(
                               // تم استخدام clamp لتجنب حدوث خطأ إذا تجاوزت القيمة 1.0
-                              value: (episode.lastPosition / 3600).clamp(0.0, 1.0),
-                              backgroundColor: theme.hintColor.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation(theme.primaryColor),
+                              value: (episode.lastPosition / 3600).clamp(
+                                0.0,
+                                1.0,
+                              ),
+                              backgroundColor: theme.hintColor.withValues(
+                                alpha: 0.2,
+                              ),
+                              valueColor: AlwaysStoppedAnimation(
+                                theme.primaryColor,
+                              ),
                               minHeight: 2,
                             ),
                           ),
@@ -469,14 +507,14 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
     );
   }
 
-  Widget _buildChannelCard(PodcastModel channel) {
+  Widget _buildChannelCard(ChannelModel channel) {
     final theme = Theme.of(context);
-    
+
     final imageUrl = channel.artworkUrl100;
     final hasValidImage = imageUrl.isNotEmpty && imageUrl.startsWith('http');
-    
+
     return GestureDetector(
-      onTap: () => _navigateToChannelEpisodes(channel),
+      onTap: () => _openChannelDetails(channel),
       child: Container(
         width: 90,
         margin: const EdgeInsets.symmetric(horizontal: 6),
@@ -505,7 +543,7 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
             ),
             const SizedBox(height: 8),
             Text(
-              channel.artistName,
+              channel.collectionName,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -523,24 +561,26 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
   void _navigateToPlayer(PodcastModel podcast) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => PlayerScreen(podcast: podcast),
-      ),
+      MaterialPageRoute(builder: (context) => PlayerScreen(podcast: podcast)),
     ).then((_) {
       ref.read(homeDataProvider.notifier).refresh();
     });
   }
 
-  void _navigateToChannelEpisodes(PodcastModel channel) {
+  void _openChannelDetails(ChannelModel channel) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SearchScreen(initialQuery: channel.artistName),
+        builder: (context) => ChannelDetailScreen(channel: channel),
       ),
     );
   }
 
-  void _navigateToAllEpisodes(BuildContext context, String title, List<PodcastModel> episodes) {
+  void _navigateToAllEpisodes(
+    BuildContext context,
+    String title,
+    List<PodcastModel> episodes,
+  ) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -556,8 +596,9 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
             itemBuilder: (context, index) {
               final episode = episodes[index];
               final imageUrl = episode.artworkUrl100;
-              final hasImage = imageUrl.isNotEmpty && imageUrl.startsWith('http');
-              
+              final hasImage =
+                  imageUrl.isNotEmpty && imageUrl.startsWith('http');
+
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
@@ -569,12 +610,13 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
                             width: 50,
                             height: 50,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              width: 50,
-                              height: 50,
-                              color: Colors.grey[300],
-                              child: const Icon(Icons.podcasts),
-                            ),
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                                  width: 50,
+                                  height: 50,
+                                  color: Colors.grey[300],
+                                  child: const Icon(Icons.podcasts),
+                                ),
                           )
                         : Container(
                             width: 50,
@@ -604,16 +646,20 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
     );
   }
 
-  void _navigateToAllChannels(BuildContext context, String title, List<PodcastModel> channels) {
-    // تم تصحيح تصفية العناصر المتكررة باعتماد Map فريد بناءً على اسم الفنان (artistName)
-    final Map<String, PodcastModel> map = {};
+  void _navigateToAllChannels(
+    BuildContext context,
+    String title,
+    List<ChannelModel> channels,
+  ) {
+    // نستخدم معرّف القناة الفريد بدلاً من اسم الناشر لتفادي دمج القنوات المختلفة.
+    final Map<String, ChannelModel> map = {};
     for (var channel in channels) {
-      if (channel.artistName.isNotEmpty) {
-        map[channel.artistName] = channel;
+      if (channel.collectionId.isNotEmpty) {
+        map[channel.collectionId] = channel;
       }
     }
     final uniqueChannels = map.values.toList();
-    
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -635,21 +681,24 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
             itemBuilder: (context, index) {
               final channel = uniqueChannels[index];
               final imageUrl = channel.artworkUrl100;
-              final hasImage = imageUrl.isNotEmpty && imageUrl.startsWith('http');
-              
+              final hasImage =
+                  imageUrl.isNotEmpty && imageUrl.startsWith('http');
+
               return GestureDetector(
-                onTap: () => _navigateToChannelEpisodes(channel),
+                onTap: () => _openChannelDetails(channel),
                 child: Column(
                   children: [
                     CircleAvatar(
                       radius: 55,
                       backgroundImage: hasImage ? NetworkImage(imageUrl) : null,
                       backgroundColor: Colors.grey[300],
-                      child: !hasImage ? const Icon(Icons.podcasts, size: 40) : null,
+                      child: !hasImage
+                          ? const Icon(Icons.podcasts, size: 40)
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      channel.artistName,
+                      channel.collectionName,
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -665,5 +714,3 @@ class _PodcastViewState extends ConsumerState<PodcastView> {
     );
   }
 }
-
-enum ListType { episode, channel }

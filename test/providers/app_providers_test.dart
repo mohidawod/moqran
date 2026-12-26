@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:moqran/core/services/audio_player_service.dart';
+import 'package:moqran/data/data_sources/podcast_local_data_source.dart';
+import 'package:moqran/data/models/channel_model.dart';
 import 'package:moqran/data/models/podcast_model.dart';
 import 'package:moqran/data/repositories/channel_repository.dart';
 import 'package:moqran/data/repositories/podcast_repository.dart';
@@ -149,16 +151,18 @@ void main() {
     );
 
     test(
-      'home state notifier receives the overridden repository and network',
+      'home state notifier receives the overridden repositories and network',
       () async {
         final repository = FakePodcastRepository()
           ..topEpisodes = [samplePodcast('episode-1')]
-          ..topChannels = [samplePodcast('channel-1')]
           ..recentlyPlayed = [samplePodcast('recent-1')];
+        final channelRepository = FakeChannelRepository()
+          ..topChannels = [sampleChannel('channel-1', name: 'Channel One')];
         final network = FakeNetworkService();
         final container = ProviderContainer(
           overrides: [
             podcastRepositoryProvider.overrideWithValue(repository),
+            channelRepositoryProvider.overrideWithValue(channelRepository),
             networkServiceProvider.overrideWithValue(network),
           ],
         );
@@ -172,11 +176,55 @@ void main() {
         expect(network.initializeCalls, 1);
         expect(network.checkConnectionCalls, 1);
         expect(repository.cacheHomeDataCalls, 1);
+        expect(channelRepository.getTopChannelsCalls, 1);
+        expect(repository.cachedTopChannels.single, isA<ChannelModel>());
         expect(state.topEpisodes.single.trackId, 'episode-1');
-        expect(state.topChannels.single.trackId, 'channel-1');
+        expect(state.topChannels.single, isA<ChannelModel>());
+        expect(state.topChannels.single.collectionId, 'channel-1');
+        expect(state.topChannels.single.collectionName, 'Channel One');
         expect(state.recentlyPlayed.single.trackId, 'recent-1');
         expect(state.isLoading, isFalse);
         expect(state.isOffline, isFalse);
+      },
+    );
+
+    test(
+      'home state falls back to typed cached channels while offline',
+      () async {
+        final cachedChannel = sampleChannel(
+          'cached-channel',
+          name: 'Cached Channel',
+        );
+        final repository = FakePodcastRepository()
+          ..recentlyPlayed = [samplePodcast('recent-1')]
+          ..cachedHomeData = CachedHomeData(
+            topEpisodes: [samplePodcast('cached-episode')],
+            topChannels: [cachedChannel],
+          );
+        final channelRepository = FakeChannelRepository()
+          ..topChannels = [sampleChannel('online-channel')];
+        final network = FakeNetworkService(connected: false);
+        final container = ProviderContainer(
+          overrides: [
+            podcastRepositoryProvider.overrideWithValue(repository),
+            channelRepositoryProvider.overrideWithValue(channelRepository),
+            networkServiceProvider.overrideWithValue(network),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(network.dispose);
+
+        container.read(homeDataProvider);
+        await pumpEventQueue();
+
+        final state = container.read(homeDataProvider);
+        expect(state.isOffline, isTrue);
+        expect(state.topEpisodes.single.trackId, 'cached-episode');
+        expect(state.topChannels.single, same(cachedChannel));
+        expect(state.topChannels.single.collectionName, 'Cached Channel');
+        expect(state.recentlyPlayed.single.trackId, 'recent-1');
+        expect(channelRepository.getTopChannelsCalls, 0);
+        expect(repository.cacheHomeDataCalls, 0);
       },
     );
   });

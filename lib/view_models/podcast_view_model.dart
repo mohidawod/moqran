@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../data/repositories/podcast_repository.dart';
+import '../data/repositories/channel_repository.dart';
+import '../data/models/channel_model.dart';
 import '../data/models/podcast_model.dart';
 import '../core/state/api_response.dart';
 import '../core/services/network_service.dart';
@@ -12,7 +14,7 @@ const Object _unset = Object();
 // كلاس لحالة الصفحة الرئيسية
 class HomeDataState {
   final List<PodcastModel> topEpisodes;
-  final List<PodcastModel> topChannels;
+  final List<ChannelModel> topChannels;
   final List<PodcastModel> recentlyPlayed;
   final bool isLoading;
   final String? error;
@@ -29,7 +31,7 @@ class HomeDataState {
 
   HomeDataState copyWith({
     List<PodcastModel>? topEpisodes,
-    List<PodcastModel>? topChannels,
+    List<ChannelModel>? topChannels,
     List<PodcastModel>? recentlyPlayed,
     bool? isLoading,
     Object? error = _unset,
@@ -46,21 +48,27 @@ class HomeDataState {
   }
 }
 
-final podcastViewModelProvider = StateNotifierProvider<PodcastViewModel, ApiResponse<List<PodcastModel>>>((ref) {
-  return PodcastViewModel(ref.watch(podcastRepositoryProvider));
-});
+final podcastViewModelProvider =
+    StateNotifierProvider<PodcastViewModel, ApiResponse<List<PodcastModel>>>((
+      ref,
+    ) {
+      return PodcastViewModel(ref.watch(podcastRepositoryProvider));
+    });
 
 final podcastSearchSessionProvider = StateNotifierProvider.autoDispose
     .family<PodcastViewModel, ApiResponse<List<PodcastModel>>, Object>(
-  (ref, _) => PodcastViewModel(ref.watch(podcastRepositoryProvider)),
-);
+      (ref, _) => PodcastViewModel(ref.watch(podcastRepositoryProvider)),
+    );
 
-final homeDataProvider = StateNotifierProvider<HomeDataNotifier, HomeDataState>((ref) {
-  return HomeDataNotifier(
-    ref.watch(podcastRepositoryProvider),
-    ref.watch(networkServiceProvider),
-  );
-});
+final homeDataProvider = StateNotifierProvider<HomeDataNotifier, HomeDataState>(
+  (ref) {
+    return HomeDataNotifier(
+      ref.watch(podcastRepositoryProvider),
+      ref.watch(channelRepositoryProvider),
+      ref.watch(networkServiceProvider),
+    );
+  },
+);
 
 final networkStatusProvider = StreamProvider<bool>((ref) {
   return ref.watch(networkServiceProvider).connectionStream;
@@ -68,9 +76,14 @@ final networkStatusProvider = StreamProvider<bool>((ref) {
 
 class HomeDataNotifier extends StateNotifier<HomeDataState> {
   final PodcastRepository _repository;
+  final ChannelRepository _channelRepository;
   final NetworkService _networkService;
 
-  HomeDataNotifier(this._repository, this._networkService) : super(HomeDataState()) {
+  HomeDataNotifier(
+    this._repository,
+    this._channelRepository,
+    this._networkService,
+  ) : super(HomeDataState()) {
     _init();
   }
 
@@ -81,14 +94,14 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
 
   Future<void> loadHomeData({bool forceRefresh = false}) async {
     state = state.copyWith(isLoading: true, error: null);
-    
+
     final isConnected = await _networkService.checkConnection();
-    
+
     if (!isConnected && !forceRefresh) {
       debugPrint('وضع غير متصل - جلب البيانات من الكاش');
       final cachedData = await _repository.getCachedHomeData();
       final recentlyPlayed = await _repository.getRecentlyPlayed();
-      
+
       state = state.copyWith(
         topEpisodes: cachedData.topEpisodes,
         topChannels: cachedData.topChannels,
@@ -98,21 +111,21 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
       );
       return;
     }
-    
+
     try {
       debugPrint('وضع متصل - جلب البيانات من الإنترنت');
-      final results = await Future.wait([
+      final (topEpisodes, topChannels, recentlyPlayed) = await (
         _repository.getTopEpisodes(limit: 10),
-        _repository.getTopChannels(limit: 10),
+        _channelRepository.getTopChannels(),
         _repository.getRecentlyPlayed(),
-      ]);
-      
-      await _repository.cacheHomeData(results[0], results[1]);
-      
+      ).wait;
+
+      await _repository.cacheHomeData(topEpisodes, topChannels);
+
       state = state.copyWith(
-        topEpisodes: results[0],
-        topChannels: results[1],
-        recentlyPlayed: results[2],
+        topEpisodes: topEpisodes,
+        topChannels: topChannels,
+        recentlyPlayed: recentlyPlayed,
         isLoading: false,
         isOffline: false,
       );
@@ -120,7 +133,7 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
       debugPrint('فشل جلب البيانات: $e - استخدام الكاش');
       final cachedData = await _repository.getCachedHomeData();
       final recentlyPlayed = await _repository.getRecentlyPlayed();
-      
+
       state = state.copyWith(
         topEpisodes: cachedData.topEpisodes,
         topChannels: cachedData.topChannels,
@@ -135,12 +148,12 @@ class HomeDataNotifier extends StateNotifier<HomeDataState> {
   Future<void> refresh() async {
     await loadHomeData(forceRefresh: true);
   }
-  
+
   Future<void> saveToRecentlyPlayed(PodcastModel podcast) async {
     await _repository.saveRecentlyPlayed(podcast);
     await loadHomeData();
   }
-  
+
   Future<void> updatePlaybackPosition(String trackId, int position) async {
     await _repository.updateLastPosition(trackId, position);
   }
@@ -154,11 +167,14 @@ class PodcastViewModel extends StateNotifier<ApiResponse<List<PodcastModel>>> {
     : super(const ApiResponse<List<PodcastModel>>.completed(<PodcastModel>[]));
 
   String _getUserFriendlyMessage(String errorMessage) {
-    if (errorMessage.contains('connection') || errorMessage.contains('Network') || errorMessage.contains('DioException')) {
+    if (errorMessage.contains('connection') ||
+        errorMessage.contains('Network') ||
+        errorMessage.contains('DioException')) {
       return 'لا يوجد اتصال بالإنترنت، تأكد من شبكتك وحاول مرة أخرى';
     } else if (errorMessage.contains('timeout')) {
       return 'الاتصال بطيء جداً، حاول مرة أخرى لاحقاً';
-    } else if (errorMessage.contains('500') || errorMessage.contains('server')) {
+    } else if (errorMessage.contains('500') ||
+        errorMessage.contains('server')) {
       return 'عذراً، الخادم لا يعمل حالياً، نحن نعمل على إصلاح المشكلة';
     } else if (errorMessage.contains('404')) {
       return 'لا توجد نتائج مطابقة للبحث';

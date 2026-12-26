@@ -55,23 +55,21 @@ class ChannelRemoteDataSourceImpl implements ChannelRemoteDataSource {
       );
 
       if (response.statusCode == 200) {
-        final Map<String, dynamic> decodedData =
-            response.data is String
-                ? jsonDecode(response.data)
-                : response.data;
+        final Map<String, dynamic> decodedData = response.data is String
+            ? jsonDecode(response.data)
+            : response.data;
 
         if (decodedData['results'] != null) {
           final List<dynamic> results = decodedData['results'];
 
-          return results
-              .map((json) => ChannelModel.fromJson(json))
-              .toList();
+          return results.map((json) => ChannelModel.fromJson(json)).toList();
         }
 
         return [];
       } else {
         throw Exception(
-            '⚠️ السيرفر لا يعمل حالياً (كود ${response.statusCode})');
+          '⚠️ السيرفر لا يعمل حالياً (كود ${response.statusCode})',
+        );
       }
     } on DioException catch (e) {
       throw Exception(_getUserFriendlyErrorMessage(e));
@@ -84,12 +82,12 @@ class ChannelRemoteDataSourceImpl implements ChannelRemoteDataSource {
   Future<List<ChannelModel>> getTopChannels() async {
     const String targetUrl =
         'https://itunes.apple.com/search'
-        '?term=technology'
+        '?term=podcast'
         '&media=podcast'
         '&entity=podcast'
         '&country=US'
         '&lang=en_us'
-        '&limit=20';
+        '&limit=10';
 
     try {
       final response = await _dio.get(
@@ -104,19 +102,21 @@ class ChannelRemoteDataSourceImpl implements ChannelRemoteDataSource {
       );
 
       if (response.statusCode == 200) {
-        final Map<String, dynamic> decodedData =
-            response.data is String
-                ? jsonDecode(response.data)
-                : response.data;
+        final Map<String, dynamic> decodedData = response.data is String
+            ? jsonDecode(response.data)
+            : response.data;
 
         if (decodedData['results'] != null) {
           final List<dynamic> results = decodedData['results'];
 
           return results
               .map((json) => ChannelModel.fromJson(json))
-              .where((channel) =>
-                  channel.artworkUrl100.isNotEmpty &&
-                  channel.collectionName.isNotEmpty)
+              .where(
+                (channel) =>
+                    channel.collectionId.isNotEmpty &&
+                    channel.artworkUrl100.isNotEmpty &&
+                    channel.collectionName.isNotEmpty,
+              )
               .toList();
         }
 

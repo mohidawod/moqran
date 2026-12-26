@@ -1,4 +1,5 @@
 import '../models/podcast_model.dart';
+import '../models/channel_model.dart';
 import '../data_sources/podcast_remote_data_source.dart';
 import '../data_sources/podcast_local_data_source.dart';
 import 'package:flutter/foundation.dart';
@@ -13,9 +14,12 @@ abstract class PodcastRepository {
   Future<List<PodcastModel>> getRecentlyPlayed();
   Future<void> saveRecentlyPlayed(PodcastModel podcast);
   Future<void> updateLastPosition(String trackId, int position);
-  
-  Future<CachedHomeData> getCachedHomeData();  // ✅ تغيير
-  Future<void> cacheHomeData(List<PodcastModel> topEpisodes, List<PodcastModel> topChannels);
+
+  Future<CachedHomeData> getCachedHomeData(); // ✅ تغيير
+  Future<void> cacheHomeData(
+    List<PodcastModel> topEpisodes,
+    List<ChannelModel> topChannels,
+  );
 }
 
 class PodcastRepositoryImpl implements PodcastRepository {
@@ -34,12 +38,12 @@ class PodcastRepositoryImpl implements PodcastRepository {
       _updateBackground(query);
       return cached;
     }
-    
+
     final remoteData = await remoteDataSource.getPodcastsFromApple(query);
     await localDataSource.cachePodcasts(remoteData, query);
     return remoteData;
   }
-  
+
   Future<void> _updateBackground(String query) async {
     try {
       final remoteData = await remoteDataSource.getPodcastsFromApple(query);
@@ -108,7 +112,10 @@ class PodcastRepositoryImpl implements PodcastRepository {
   }
 
   @override
-  Future<void> cacheHomeData(List<PodcastModel> topEpisodes, List<PodcastModel> topChannels) async {
+  Future<void> cacheHomeData(
+    List<PodcastModel> topEpisodes,
+    List<ChannelModel> topChannels,
+  ) async {
     try {
       await localDataSource.cacheHomeData(topEpisodes, topChannels);
     } catch (e) {
