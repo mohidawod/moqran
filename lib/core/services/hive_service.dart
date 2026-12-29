@@ -115,6 +115,18 @@ class HiveService {
     debugPrint('تم تحديث موضع التوقف: $position ثانية');
   }
 
+  /// Restores the exact episode record captured before a late playback failure.
+  Future<void> restoreEpisodeAfterFailedPlayback(
+    String trackId,
+    PodcastModel? previousRecord,
+  ) async {
+    if (previousRecord == null) {
+      await episodesBox.delete(trackId);
+    } else {
+      await episodesBox.put(trackId, previousRecord);
+    }
+  }
+
   // ==================== [ قسم المفضلة ] ====================
 
   Future<void> addToFavorites(PodcastModel podcast) async {

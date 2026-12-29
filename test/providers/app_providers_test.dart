@@ -14,6 +14,9 @@ import '../support/fakes.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
   @override
+  String? get currentTrackId => null;
+
+  @override
   AudioPlayer get player => throw UnimplementedError();
 
   @override

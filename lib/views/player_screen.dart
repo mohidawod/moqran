@@ -95,11 +95,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         trackId: _currentPodcastModel.trackId,
         podcast: _currentPodcastModel,
       );
-      
-      if (_currentPodcastModel.lastPosition > 0) {
-        await audioPlayerService.player.seek(Duration(seconds: _currentPodcastModel.lastPosition));
-        debugPrint('تم استعادة موضع التوقف: ${_currentPodcastModel.lastPosition} ثانية');
-      }
     } catch (e) {
       debugPrint("خطأ في تشغيل الصوت داخل الشاشة: $e");
       _showErrorDialog('حدث خطأ في تشغيل الصوت. تأكد من اتصالك بالإنترنت.');

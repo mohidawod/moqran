@@ -15,7 +15,8 @@ class _RecordingAudioPlayer implements AudioPlayer {
   int seekCalls = 0;
 
   @override
-  Stream<PlayerState> get playerStateStream => const Stream<PlayerState>.empty();
+  Stream<PlayerState> get playerStateStream =>
+      const Stream<PlayerState>.empty();
 
   @override
   Stream<Duration> get positionStream => const Stream<Duration>.empty();
@@ -33,6 +34,9 @@ class _RecordingAudioPlayer implements AudioPlayer {
 }
 
 class _PendingAudioPlayerService implements AudioPlayerService {
+  @override
+  String? get currentTrackId => null;
+
   final _RecordingAudioPlayer _player = _RecordingAudioPlayer();
   final Completer<void> _playGate = Completer<void>();
   int playCalls = 0;
@@ -73,11 +77,13 @@ class _PendingAudioPlayerService implements AudioPlayerService {
 
 void main() {
   testWidgets(
-    'PlayerScreen reuses the audio service when disposed during playback preparation',
+    'a disposed PlayerScreen does not seek after pending playback preparation completes',
     (tester) async {
       final audioService = _PendingAudioPlayerService();
       final hive = FakeHiveService();
-      final episode = samplePodcast('pending-episode').copyWith(lastPosition: 30);
+      final episode = samplePodcast(
+        'pending-episode',
+      ).copyWith(lastPosition: 30);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -99,7 +105,35 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(audioService.seekCalls, 1);
+      expect(audioService.seekCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen performs no second seek after playAudio completes',
+    (tester) async {
+      final audioService = _PendingAudioPlayerService()
+        ..completePlaybackPreparation();
+      final hive = FakeHiveService();
+      final episode = samplePodcast(
+        'resumed-episode',
+      ).copyWith(lastPosition: 30);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            audioPlayerServiceProvider.overrideWithValue(audioService),
+            hiveServiceProvider.overrideWithValue(hive),
+          ],
+          child: MaterialApp(home: PlayerScreen(podcast: episode)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(audioService.playCalls, 1);
+      expect(audioService.seekCalls, 0);
+      expect(tester.takeException(), isNull);
     },
   );
 }

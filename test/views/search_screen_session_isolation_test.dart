@@ -36,6 +36,9 @@ class _RecordingAudioPlayer implements AudioPlayer {
 }
 
 class _FakeAudioPlayerService implements AudioPlayerService {
+  @override
+  String? get currentTrackId => null;
+
   final _RecordingAudioPlayer _player = _RecordingAudioPlayer();
 
   @override

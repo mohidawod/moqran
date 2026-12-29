@@ -34,6 +34,9 @@ class _RecordingAudioPlayer implements AudioPlayer {
 
 class _RecordingAudioService implements AudioPlayerService {
   @override
+  String? get currentTrackId => lastTrackId;
+
+  @override
   final AudioPlayer player = _RecordingAudioPlayer();
   int playCalls = 0;
   String? lastUrl;
