@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import '../models/channel_model.dart';
+import '../models/channel_episodes.dart';
 import '../data_sources/channel_remote_data_source.dart';
 import '../data_sources/channel_local_data_source.dart';
+import '../data_sources/rss_language_service.dart';
 
 abstract class ChannelRepository {
   Future<List<ChannelModel>> searchChannels(String query);
@@ -11,15 +13,22 @@ abstract class ChannelRepository {
   Future<bool> isSubscribed(String collectionId);
   Future<List<ChannelModel>> getSubscribedChannels();
   Future<Set<String>> getLegacySubscribedChannelIds();
+  Future<ChannelEpisodesResult> getChannelEpisodes(
+    String collectionId, {
+    bool forceRefresh = false,
+  });
 }
 
 class ChannelRepositoryImpl implements ChannelRepository {
   final ChannelRemoteDataSource remoteDataSource;
   final ChannelLocalDataSource localDataSource;
+  final RssLanguageService rssLanguageService;
+  final Map<String, Object> _latestEpisodeRequestTokens = {};
 
   ChannelRepositoryImpl({
     required this.remoteDataSource,
     required this.localDataSource,
+    required this.rssLanguageService,
   });
 
   @override
@@ -49,6 +58,83 @@ class ChannelRepositoryImpl implements ChannelRepository {
   @override
   Future<List<ChannelModel>> getTopChannels() async {
     return await remoteDataSource.getTopChannels();
+  }
+
+  @override
+  Future<ChannelEpisodesResult> getChannelEpisodes(
+    String collectionId, {
+    bool forceRefresh = false,
+  }) async {
+    final normalizedId = _normalizeEpisodeCollectionId(collectionId);
+    ChannelEpisodesCacheSnapshot cache;
+    try {
+      cache = await localDataSource.readChannelEpisodesCache(normalizedId);
+    } catch (error) {
+      cache = ChannelEpisodesCacheSnapshot.error(error);
+    }
+    final cacheReadFailed = cache.status == ChannelEpisodesCacheStatus.error;
+    if (!forceRefresh && cache.status == ChannelEpisodesCacheStatus.fresh) {
+      return ChannelEpisodesResult(
+        episodes: cache.episodes,
+        source: ChannelEpisodesResultSource.freshCache,
+      );
+    }
+
+    final requestToken = Object();
+    _latestEpisodeRequestTokens[normalizedId] = requestToken;
+    try {
+      final lookup = await remoteDataSource.getChannelEpisodeLookup(
+        normalizedId,
+      );
+      final language = await rssLanguageService.getFeedLanguage(lookup.feedUrl);
+      if (language.classification == RssLanguageClassification.nonArabic) {
+        throw ChannelEpisodesException(
+          ChannelEpisodesFailureKind.nonArabic,
+          'RSS feed language "${language.rawLanguage}" is not Arabic.',
+        );
+      }
+      if (language.classification != RssLanguageClassification.arabic) {
+        throw ChannelEpisodesException(
+          ChannelEpisodesFailureKind.rssLanguageUnverified,
+          'RSS feed language could not be identified as Arabic: '
+          '"${language.rawLanguage}".',
+        );
+      }
+
+      var cacheWriteFailed = false;
+      if (identical(_latestEpisodeRequestTokens[normalizedId], requestToken)) {
+        try {
+          await localDataSource.cacheChannelEpisodes(
+            lookup.episodes,
+            normalizedId,
+          );
+        } catch (error) {
+          cacheWriteFailed = true;
+          debugPrint('تعذر حفظ كاش حلقات القناة: $error');
+        }
+      }
+      return ChannelEpisodesResult(
+        episodes: lookup.episodes,
+        source: ChannelEpisodesResultSource.remote,
+        cacheReadFailed: cacheReadFailed,
+        cacheWriteFailed: cacheWriteFailed,
+      );
+    } on ChannelEpisodesException catch (error) {
+      if (error.canUseStale && cache.episodes.isNotEmpty) {
+        return ChannelEpisodesResult(
+          episodes: cache.episodes,
+          source: ChannelEpisodesResultSource.staleCache,
+          cacheReadFailed: cacheReadFailed,
+        );
+      }
+      rethrow;
+    } catch (error) {
+      throw ChannelEpisodesException(
+        ChannelEpisodesFailureKind.invalidAppleResponse,
+        'Unable to load verified channel episodes.',
+        cause: error,
+      );
+    }
   }
 
   @override
@@ -88,5 +174,18 @@ class ChannelRepositoryImpl implements ChannelRepository {
         'Channel collectionId must not be empty',
       );
     }
+  }
+
+  String _normalizeEpisodeCollectionId(String collectionId) {
+    final normalized = collectionId.trim();
+    if (!RegExp(r'^\d+$').hasMatch(normalized) ||
+        BigInt.parse(normalized) <= BigInt.zero) {
+      throw ChannelEpisodesException(
+        ChannelEpisodesFailureKind.invalidRequest,
+        'Channel collectionId must be a positive numeric identifier: '
+        '"$collectionId".',
+      );
+    }
+    return normalized;
   }
 }

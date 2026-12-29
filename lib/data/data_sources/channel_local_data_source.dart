@@ -2,6 +2,7 @@
 import 'package:hive/hive.dart';
 import 'package:flutter/foundation.dart';
 import '../models/channel_model.dart';
+import '../models/channel_episodes.dart';
 import '../models/podcast_model.dart';
 import '../../core/services/hive_service.dart';
 
@@ -12,7 +13,11 @@ abstract class ChannelLocalDataSource {
   Future<void> saveSubscribedChannel(String channelId);
   Future<void> removeSubscribedChannel(String channelId);
   Future<bool> isSubscribed(String channelId);
-  Future<List<PodcastModel>> getCachedChannelEpisodes(String channelId);
+  Future<ChannelEpisodesCacheSnapshot> readChannelEpisodesCache(
+    String channelId,
+  );
+
+  /// Stores episodes only after their RSS language was verified as Arabic.
   Future<void> cacheChannelEpisodes(
     List<PodcastModel> episodes,
     String channelId,
@@ -33,6 +38,8 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
   static const String _subscribedChannelsDataBoxName =
       'subscribed_channels_data';
   static const Duration _cacheTTL = Duration(hours: 1);
+  static const String _arabicVerificationKey = 'languageVerification';
+  static const String _arabicVerificationValue = 'arabic-rss-v1';
 
   @override
   Future<void> init() async {
@@ -103,25 +110,40 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
   }
 
   @override
-  Future<List<PodcastModel>> getCachedChannelEpisodes(String channelId) async {
+  Future<ChannelEpisodesCacheSnapshot> readChannelEpisodesCache(
+    String channelId,
+  ) async {
     try {
       final Box box = await _getChannelBox();
       final dynamic cachedEntry = box.get(channelId);
 
-      if (cachedEntry != null && cachedEntry is Map) {
-        final DateTime? timestamp = cachedEntry['timestamp'] as DateTime?;
-        final List<dynamic> episodesRaw =
-            cachedEntry['data'] as List<dynamic>? ?? [];
-
-        if (timestamp != null &&
-            DateTime.now().difference(timestamp) < _cacheTTL) {
-          return episodesRaw.whereType<PodcastModel>().toList();
-        }
+      if (cachedEntry == null) {
+        return ChannelEpisodesCacheSnapshot.miss();
       }
-    } catch (e) {
-      debugPrint('خطأ في جلب كاش حلقات القناة: $e');
+      if (cachedEntry is! Map) {
+        return ChannelEpisodesCacheSnapshot.error(
+          const FormatException('Cached channel episodes entry is not a map.'),
+        );
+      }
+      if (cachedEntry[_arabicVerificationKey] != _arabicVerificationValue) {
+        return ChannelEpisodesCacheSnapshot.miss();
+      }
+      final timestamp = cachedEntry['timestamp'];
+      final episodesRaw = cachedEntry['data'];
+      if (timestamp is! DateTime || episodesRaw is! List) {
+        return ChannelEpisodesCacheSnapshot.error(
+          const FormatException('Cached channel episodes entry is malformed.'),
+        );
+      }
+      final episodes = episodesRaw.cast<PodcastModel>().toList();
+      if (DateTime.now().difference(timestamp) < _cacheTTL) {
+        return ChannelEpisodesCacheSnapshot.fresh(episodes, timestamp);
+      }
+      return ChannelEpisodesCacheSnapshot.stale(episodes, timestamp);
+    } catch (error) {
+      debugPrint('خطأ في جلب كاش حلقات القناة: $error');
+      return ChannelEpisodesCacheSnapshot.error(error);
     }
-    return [];
   }
 
   @override
@@ -129,12 +151,12 @@ class ChannelLocalDataSourceImpl implements ChannelLocalDataSource {
     List<PodcastModel> episodes,
     String channelId,
   ) async {
-    try {
-      final Box box = await _getChannelBox();
-      await box.put(channelId, {'data': episodes, 'timestamp': DateTime.now()});
-    } catch (e) {
-      debugPrint('خطأ في حفظ كاش حلقات القناة: $e');
-    }
+    final Box box = await _getChannelBox();
+    await box.put(channelId, {
+      'data': List<PodcastModel>.of(episodes),
+      'timestamp': DateTime.now(),
+      _arabicVerificationKey: _arabicVerificationValue,
+    });
   }
 
   @override

@@ -71,6 +71,7 @@ Future<_Harness> _buildHarness({
   final repository = ChannelRepositoryImpl(
     remoteDataSource: FakeChannelRemoteDataSource(),
     localDataSource: local,
+    rssLanguageService: FakeRssLanguageService(),
   );
   final container = ProviderContainer(
     overrides: [channelRepositoryProvider.overrideWithValue(repository)],

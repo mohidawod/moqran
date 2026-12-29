@@ -31,6 +31,7 @@ void main() {
     repository = ChannelRepositoryImpl(
       remoteDataSource: FakeChannelRemoteDataSource(),
       localDataSource: local,
+      rssLanguageService: FakeRssLanguageService(),
     );
   });
 

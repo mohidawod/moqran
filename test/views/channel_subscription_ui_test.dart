@@ -262,42 +262,39 @@ void main() {
     expect(repository.unsubscribeCalls, 0);
   });
 
+  testWidgets('ChannelDetail shows initial subscription loading state', (
+    tester,
+  ) async {
+    final repository = _ControlledRepository();
+    final gate = Completer<List<ChannelModel>>();
+    repository.readGate = gate;
+    final channel = sampleChannel('channel-1');
+    await _pumpChannelDetail(
+      tester,
+      repository: repository,
+      channel: channel,
+      settle: false,
+    );
+
+    expect(find.text('جارٍ تحميل حالة المتابعة...'), findsOneWidget);
+    final loadingButton = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'جارٍ تحميل حالة المتابعة...'),
+    );
+    expect(loadingButton.onPressed, isNull);
+    gate.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('متابعة القناة'), findsOneWidget);
+  });
+
   testWidgets(
-    'ChannelDetail shows initial loading and initial load error states',
+    'ChannelDetail shows subscription initial load error and retries',
     (tester) async {
-      final repository = _ControlledRepository();
-      final gate = Completer<List<ChannelModel>>();
-      repository.readGate = gate;
       final channel = sampleChannel('channel-1');
-      await _pumpChannelDetail(
-        tester,
-        repository: repository,
-        channel: channel,
-        settle: false,
-      );
-
-      expect(find.text('جارٍ تحميل حالة المتابعة...'), findsOneWidget);
-      final loadingButton = tester.widget<ElevatedButton>(
-        find.widgetWithText(ElevatedButton, 'جارٍ تحميل حالة المتابعة...'),
-      );
-      expect(loadingButton.onPressed, isNull);
-      gate.complete([]);
-      await tester.pumpAndSettle();
-      expect(find.text('متابعة القناة'), findsOneWidget);
-
       final failingRepository = _ControlledRepository()..failRead = true;
-      final failingContainer = ProviderContainer(
-        overrides: [
-          channelRepositoryProvider.overrideWithValue(failingRepository),
-          hiveServiceProvider.overrideWithValue(FakeHiveService()),
-        ],
-      );
-      addTearDown(failingContainer.dispose);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: failingContainer,
-          child: MaterialApp(home: ChannelDetailScreen(channel: channel)),
-        ),
+      final container = await _pumpChannelDetail(
+        tester,
+        repository: failingRepository,
+        channel: channel,
       );
       await tester.pumpAndSettle();
       expect(find.text('تعذر تحميل حالة المتابعة'), findsOneWidget);
@@ -307,10 +304,7 @@ void main() {
       await tester.tap(find.text('إعادة المحاولة'));
       await tester.pumpAndSettle();
       expect(find.text('متابعة القناة'), findsOneWidget);
-      expect(
-        failingContainer.read(subscribedChannelsProvider).asData?.value,
-        isEmpty,
-      );
+      expect(container.read(subscribedChannelsProvider).asData?.value, isEmpty);
     },
   );
 }

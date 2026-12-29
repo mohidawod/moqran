@@ -9,6 +9,7 @@ import 'package:moqran/data/data_sources/channel_local_data_source.dart';
 import 'package:moqran/data/data_sources/channel_remote_data_source.dart';
 import 'package:moqran/data/data_sources/podcast_local_data_source.dart';
 import 'package:moqran/data/data_sources/podcast_remote_data_source.dart';
+import 'package:moqran/data/data_sources/rss_language_service.dart';
 import 'package:moqran/data/repositories/channel_repository.dart';
 import 'package:moqran/data/repositories/podcast_repository.dart';
 
@@ -61,6 +62,10 @@ final channelRemoteDataSourceProvider = Provider<ChannelRemoteDataSource>(
   (ref) => ChannelRemoteDataSourceImpl(dio: ref.watch(dioProvider)),
 );
 
+final rssLanguageServiceProvider = Provider<RssLanguageService>(
+  (ref) => RssLanguageServiceImpl(dio: ref.watch(dioProvider)),
+);
+
 final channelLocalDataSourceProvider = Provider<ChannelLocalDataSource>(
   (ref) =>
       ChannelLocalDataSourceImpl(hiveService: ref.watch(hiveServiceProvider)),
@@ -70,5 +75,6 @@ final channelRepositoryProvider = Provider<ChannelRepository>(
   (ref) => ChannelRepositoryImpl(
     remoteDataSource: ref.watch(channelRemoteDataSourceProvider),
     localDataSource: ref.watch(channelLocalDataSourceProvider),
+    rssLanguageService: ref.watch(rssLanguageServiceProvider),
   ),
 );

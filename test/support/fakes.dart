@@ -6,7 +6,9 @@ import 'package:moqran/data/data_sources/channel_local_data_source.dart';
 import 'package:moqran/data/data_sources/channel_remote_data_source.dart';
 import 'package:moqran/data/data_sources/podcast_local_data_source.dart';
 import 'package:moqran/data/data_sources/podcast_remote_data_source.dart';
+import 'package:moqran/data/data_sources/rss_language_service.dart';
 import 'package:moqran/data/models/channel_model.dart';
+import 'package:moqran/data/models/channel_episodes.dart';
 import 'package:moqran/data/models/podcast_model.dart';
 import 'package:moqran/data/repositories/channel_repository.dart';
 import 'package:moqran/data/repositories/podcast_repository.dart';
@@ -190,6 +192,14 @@ class FakeChannelRepository implements ChannelRepository {
   List<ChannelModel> topChannels = [];
   int getTopChannelsCalls = 0;
   Future<List<ChannelModel>> Function(String query)? onSearch;
+  int getChannelEpisodesCalls = 0;
+  final List<String> episodeCollectionRequests = [];
+  final List<bool> episodeForceRefreshRequests = [];
+  Future<ChannelEpisodesResult> Function(
+    String collectionId,
+    bool forceRefresh,
+  )?
+  onGetChannelEpisodes;
 
   @override
   Future<List<ChannelModel>> searchChannels(String query) {
@@ -231,6 +241,24 @@ class FakeChannelRepository implements ChannelRepository {
   Future<Set<String>> getLegacySubscribedChannelIds() async {
     return Set<String>.of(subscribedIds);
   }
+
+  @override
+  Future<ChannelEpisodesResult> getChannelEpisodes(
+    String collectionId, {
+    bool forceRefresh = false,
+  }) async {
+    getChannelEpisodesCalls++;
+    episodeCollectionRequests.add(collectionId);
+    episodeForceRefreshRequests.add(forceRefresh);
+    final callback = onGetChannelEpisodes;
+    if (callback != null) {
+      return callback(collectionId, forceRefresh);
+    }
+    return ChannelEpisodesResult(
+      episodes: const [],
+      source: ChannelEpisodesResultSource.remote,
+    );
+  }
 }
 
 class FakeChannelRemoteDataSource implements ChannelRemoteDataSource {
@@ -239,6 +267,9 @@ class FakeChannelRemoteDataSource implements ChannelRemoteDataSource {
   List<ChannelModel> topChannels = [];
   Future<List<ChannelModel>> Function(String query)? onSearch;
   Future<List<ChannelModel>> Function()? onGetTopChannels;
+  final List<String> episodeLookupRequests = [];
+  Future<ChannelEpisodeLookup> Function(String collectionId)?
+  onGetChannelEpisodeLookup;
 
   @override
   Future<List<ChannelModel>> searchChannels(String searchTerm) {
@@ -250,6 +281,21 @@ class FakeChannelRemoteDataSource implements ChannelRemoteDataSource {
   Future<List<ChannelModel>> getTopChannels() {
     return onGetTopChannels?.call() ?? Future.value(topChannels);
   }
+
+  @override
+  Future<ChannelEpisodeLookup> getChannelEpisodeLookup(String collectionId) {
+    episodeLookupRequests.add(collectionId);
+    final callback = onGetChannelEpisodeLookup;
+    if (callback != null) return callback(collectionId);
+    return Future.value(
+      ChannelEpisodeLookup(
+        feedUrl: 'https://example.test/$collectionId.xml',
+        artistName: 'Publisher',
+        artworkUrl100: '',
+        episodes: const [],
+      ),
+    );
+  }
 }
 
 class FakeChannelLocalDataSource implements ChannelLocalDataSource {
@@ -259,7 +305,11 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
   final Set<String> subscribedIds = {};
   final Map<String, ChannelModel> subscribedChannelData = {};
   final Map<String, List<ChannelModel>> cachedChannelsByQuery = {};
-  final Map<String, List<PodcastModel>> cachedEpisodesByChannelId = {};
+  final Map<String, ChannelEpisodesCacheSnapshot> episodeCacheByChannelId = {};
+  final List<String> episodeCacheReads = [];
+  final List<String> episodeCacheWrites = [];
+  Object? episodeCacheReadError;
+  Object? episodeCacheWriteError;
   int initCalls = 0;
 
   @override
@@ -296,8 +346,14 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
   }
 
   @override
-  Future<List<PodcastModel>> getCachedChannelEpisodes(String channelId) async {
-    return cachedEpisodesByChannelId[channelId] ?? [];
+  Future<ChannelEpisodesCacheSnapshot> readChannelEpisodesCache(
+    String channelId,
+  ) async {
+    episodeCacheReads.add(channelId);
+    final error = episodeCacheReadError;
+    if (error != null) throw error;
+    return episodeCacheByChannelId[channelId] ??
+        ChannelEpisodesCacheSnapshot.miss();
   }
 
   @override
@@ -305,7 +361,13 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
     List<PodcastModel> episodes,
     String channelId,
   ) async {
-    cachedEpisodesByChannelId[channelId] = List.of(episodes);
+    episodeCacheWrites.add(channelId);
+    final error = episodeCacheWriteError;
+    if (error != null) throw error;
+    episodeCacheByChannelId[channelId] = ChannelEpisodesCacheSnapshot.fresh(
+      List.of(episodes),
+      DateTime.now(),
+    );
   }
 
   @override
@@ -328,6 +390,24 @@ class FakeChannelLocalDataSource implements ChannelLocalDataSource {
   @override
   Future<Set<String>> getLegacySubscribedChannelIds() async {
     return Set<String>.of(subscribedIds);
+  }
+}
+
+class FakeRssLanguageService implements RssLanguageService {
+  final List<String> feedUrlRequests = [];
+  Future<RssLanguageInfo> Function(String feedUrl)? onGetFeedLanguage;
+
+  @override
+  Future<RssLanguageInfo> getFeedLanguage(String feedUrl) {
+    feedUrlRequests.add(feedUrl);
+    final callback = onGetFeedLanguage;
+    if (callback != null) return callback(feedUrl);
+    return Future.value(
+      const RssLanguageInfo(
+        rawLanguage: 'ar-SA',
+        classification: RssLanguageClassification.arabic,
+      ),
+    );
   }
 }
 
