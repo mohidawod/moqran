@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 import '../data/repositories/podcast_repository.dart';
 import '../data/repositories/channel_repository.dart';
 import '../data/models/channel_model.dart';
 import '../data/models/podcast_model.dart';
 import '../core/state/api_response.dart';
+import '../core/services/audio_player_service.dart';
 import '../core/services/network_service.dart';
 import '../providers/app_providers.dart';
 
@@ -211,8 +211,11 @@ class PodcastViewModel extends StateNotifier<ApiResponse<List<PodcastModel>>> {
   }
 }
 
-final currentPodcastProvider = StateProvider<PodcastModel?>((ref) => null);
-
-final playerStateStreamProvider = StreamProvider<PlayerState>((ref) {
-  return ref.watch(audioPlayerServiceProvider).player.playerStateStream;
-});
+/// Read-only access to the service-owned committed playback notifier.
+///
+/// This provider does not subscribe to or copy the snapshot. Widgets own their
+/// listeners (for example through a selector) and dispose them with the widget.
+final playbackStateListenableProvider =
+    Provider<ValueListenable<PlaybackSnapshot>>((ref) {
+      return ref.watch(audioPlayerServiceProvider).playbackState;
+    });

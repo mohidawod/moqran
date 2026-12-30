@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -6,6 +7,7 @@ import 'package:moqran/providers/favorites_provider.dart';
 import 'package:moqran/providers/download_provider.dart';
 import 'package:moqran/providers/app_providers.dart';
 import 'package:moqran/data/models/podcast_model.dart';
+import 'package:moqran/view_models/podcast_view_model.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
   final PodcastModel podcast;
@@ -20,10 +22,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   AudioPlayerService get _audioPlayerService =>
       ref.read(audioPlayerServiceProvider);
 
-  late PodcastModel _currentPodcastModel;
   bool _isInitialized = false;
   bool _hasError = false;
   String _errorMessage = '';
+  double? _sliderFraction;
+  String? _sliderTrackId;
 
   @override
   void initState() {
@@ -33,8 +36,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _initPodcast() async {
     try {
-      _currentPodcastModel = widget.podcast;
-      
       if (mounted) {
         setState(() {
           _isInitialized = true;
@@ -62,60 +63,48 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Future<void> _playCurrentPodcast() async {
     if (!_isInitialized || _hasError || !mounted) return;
     final audioPlayerService = _audioPlayerService;
-    
-    // التحقق من وجود نسخة محملة مسبقاً وتحديث النموذج إن وجدت
-    final downloads = ref.read(downloadNotifierProvider);
-    final downloadedMatch = downloads.cast<PodcastModel?>().firstWhere(
-      (p) => p?.trackId == _currentPodcastModel.trackId,
-      orElse: () => null,
+    final requestedPodcast = _resolveProvisionalPodcast(
+      ref.read(downloadNotifierProvider),
     );
 
-    if (downloadedMatch != null) {
-      _currentPodcastModel = downloadedMatch;
-    }
-
     String audioUrl = '';
-    if (_currentPodcastModel.localFilePath != null && _currentPodcastModel.localFilePath!.isNotEmpty) {
-      audioUrl = _currentPodcastModel.localFilePath!;
-    } else if (_currentPodcastModel.cachedAudioPath != null && _currentPodcastModel.cachedAudioPath!.isNotEmpty) {
-      audioUrl = _currentPodcastModel.cachedAudioPath!;
+    if (requestedPodcast.localFilePath != null &&
+        requestedPodcast.localFilePath!.isNotEmpty) {
+      audioUrl = requestedPodcast.localFilePath!;
+    } else if (requestedPodcast.cachedAudioPath != null &&
+        requestedPodcast.cachedAudioPath!.isNotEmpty) {
+      audioUrl = requestedPodcast.cachedAudioPath!;
     } else {
-      audioUrl = _currentPodcastModel.previewUrl.trim();
-    }
-    
-    if (audioUrl.isEmpty) {
-      _showErrorDialog('رابط الصوت غير متوفر لهذه الحلقة');
-      return;
+      audioUrl = requestedPodcast.previewUrl.trim();
     }
 
     try {
       await audioPlayerService.playAudio(
         audioUrl,
-        title: _currentPodcastModel.trackName,
-        trackId: _currentPodcastModel.trackId,
-        podcast: _currentPodcastModel,
+        title: requestedPodcast.trackName,
+        trackId: requestedPodcast.trackId,
+        podcast: requestedPodcast,
       );
     } catch (e) {
       debugPrint("خطأ في تشغيل الصوت داخل الشاشة: $e");
-      _showErrorDialog('حدث خطأ في تشغيل الصوت. تأكد من اتصالك بالإنترنت.');
     }
   }
 
-  void _showErrorDialog(String message) {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('خطأ'),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('حسناً'),
-          ),
-        ],
-      ),
-    );
+  PodcastModel _resolveProvisionalPodcast(Iterable<PodcastModel?> downloads) {
+    for (final downloaded in downloads) {
+      if (downloaded?.trackId == widget.podcast.trackId) {
+        return downloaded!;
+      }
+    }
+    return widget.podcast;
+  }
+
+  Future<void> _runPlaybackControl(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      debugPrint('تعذر تنفيذ أمر التشغيل: $error');
+    }
   }
 
   String _formatDuration(Duration? duration) {
@@ -123,6 +112,145 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     String minutes = duration.inMinutes.toString().padLeft(2, '0');
     String seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
     return "$minutes:$seconds";
+  }
+
+  _PlaybackVisualStatus _visualStatusFor(
+    _PlayerPlaybackViewState playbackView,
+  ) {
+    if (!playbackView.hasCommittedTrack) {
+      return _PlaybackVisualStatus.loading;
+    }
+    switch (playbackView.processingState) {
+      case ProcessingState.loading:
+        return _PlaybackVisualStatus.loading;
+      case ProcessingState.buffering:
+        return playbackView.playing
+            ? _PlaybackVisualStatus.buffering
+            : _PlaybackVisualStatus.paused;
+      case ProcessingState.completed:
+        return _PlaybackVisualStatus.completed;
+      case ProcessingState.ready:
+        return playbackView.playing
+            ? _PlaybackVisualStatus.playing
+            : _PlaybackVisualStatus.paused;
+      case ProcessingState.idle:
+        return _PlaybackVisualStatus.paused;
+    }
+  }
+
+  String _statusLabelFor(_PlaybackVisualStatus status) {
+    switch (status) {
+      case _PlaybackVisualStatus.loading:
+        return 'جارٍ تحميل الحلقة…';
+      case _PlaybackVisualStatus.buffering:
+        return 'جارٍ تحميل جزء من الصوت…';
+      case _PlaybackVisualStatus.playing:
+        return 'قيد التشغيل';
+      case _PlaybackVisualStatus.paused:
+        return 'متوقف مؤقتًا';
+      case _PlaybackVisualStatus.completed:
+        return 'انتهت الحلقة';
+    }
+  }
+
+  String? _playbackNoticeFor(_PlayerPlaybackViewState playbackView) {
+    final error = playbackView.error;
+    if (error == null || !playbackView.hasCommittedTrack) return null;
+    switch (error.phase) {
+      case PlaybackFailurePhase.sourceSwitch:
+      case PlaybackFailurePhase.playback:
+        return 'تعذر تشغيل الحلقة الجديدة، وتمت العودة إلى الحلقة السابقة.';
+      case PlaybackFailurePhase.completion:
+      case PlaybackFailurePhase.control:
+        return error.message;
+    }
+  }
+
+  Widget _buildPlaybackControlIcon(
+    _PlaybackVisualStatus status,
+    bool isPlaying,
+  ) {
+    if (status == _PlaybackVisualStatus.loading ||
+        status == _PlaybackVisualStatus.buffering) {
+      return const SizedBox(
+        width: 32,
+        height: 32,
+        child: CircularProgressIndicator(
+          key: ValueKey('playback-control-progress'),
+          strokeWidth: 3,
+          color: Colors.white,
+        ),
+      );
+    }
+    if (status == _PlaybackVisualStatus.completed) {
+      return const Icon(
+        Icons.replay_rounded,
+        key: ValueKey('playback-control-replay'),
+        color: Colors.white,
+        size: 44,
+      );
+    }
+    return Icon(
+      isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      color: Colors.white,
+      size: 48,
+    );
+  }
+
+  Widget _buildInitialPlaybackError(
+    BuildContext context,
+    ThemeData theme,
+    PodcastModel provisionalPodcast,
+  ) {
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.expand_more_rounded, size: 28),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 64,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'تعذر تشغيل هذه الحلقة. تحقق من توفر الصوت ثم أعد المحاولة.',
+                key: const ValueKey('playback-initial-error'),
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'الحلقة المطلوبة: ${provisionalPodcast.trackName}',
+                key: const ValueKey('playback-provisional-context'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.hintColor,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('عودة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -168,30 +296,47 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       );
     }
     
-    // مراقبة القوائم لتحديث الحالة تفاعلياً
     final favoritesList = ref.watch(favoritesNotifierProvider);
-    final isFavorite = favoritesList.any((p) => p.trackId == _currentPodcastModel.trackId);
-    
     final downloadsList = ref.watch(downloadNotifierProvider);
-    final downloadedItem = downloadsList.cast<PodcastModel?>().firstWhere(
-      (p) => p?.trackId == _currentPodcastModel.trackId,
-      orElse: () => null,
-    );
+    final playbackListenable = ref.watch(playbackStateListenableProvider);
 
-    // تحديث المرجع المحلي إذا تغير مسار التحميل
-    if (downloadedItem != null) {
-      _currentPodcastModel = downloadedItem;
-    }
-    final isDownloaded = downloadedItem != null;
+    return _PlaybackViewBuilder(
+      valueListenable: playbackListenable,
+      builder: (context, playbackView) {
+        final committedPodcast = playbackView.committedPodcast;
+        final displayPodcast =
+            committedPodcast ?? _resolveProvisionalPodcast(downloadsList);
+        final isFavorite = favoritesList.any(
+          (podcast) => podcast.trackId == displayPodcast.trackId,
+        );
+        final downloadedItem = downloadsList.cast<PodcastModel?>().firstWhere(
+          (podcast) => podcast?.trackId == displayPodcast.trackId,
+          orElse: () => null,
+        );
+        final isDownloaded = downloadedItem != null;
+        final visualStatus = _visualStatusFor(playbackView);
+        final isPlaying = playbackView.playing;
+        final notice = _playbackNoticeFor(playbackView);
+        final canSeek =
+            playbackView.hasCommittedTrack &&
+            playbackView.processingState == ProcessingState.ready;
+        final canPause =
+            canSeek &&
+            visualStatus == _PlaybackVisualStatus.playing;
+        final canResume =
+            playbackView.hasCommittedTrack &&
+            !playbackView.playing &&
+            (playbackView.processingState == ProcessingState.ready ||
+                playbackView.processingState == ProcessingState.buffering);
+        final canReplay = visualStatus == _PlaybackVisualStatus.completed;
+        final canUsePrimaryControl = canPause || canResume || canReplay;
 
-    final screenWidth = MediaQuery.of(context).size.width;
-    final artworkSize = screenWidth * 0.82;
+        if (committedPodcast == null && playbackView.error != null) {
+          return _buildInitialPlaybackError(context, theme, displayPodcast);
+        }
 
-    return StreamBuilder<PlayerState>(
-      stream: _audioPlayerService.player.playerStateStream,
-      builder: (context, playerStateSnapshot) {
-        final playerState = playerStateSnapshot.data;
-        final isPlaying = playerState?.playing ?? false;
+        final screenWidth = MediaQuery.of(context).size.width;
+        final artworkSize = screenWidth * 0.82;
 
         return Scaffold(
           backgroundColor: theme.scaffoldBackgroundColor,
@@ -243,9 +388,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
-                        child: _currentPodcastModel.artworkUrl100.isNotEmpty
+                        child: displayPodcast.artworkUrl100.isNotEmpty
                             ? Image.network(
-                                _currentPodcastModel.artworkUrl100,
+                                displayPodcast.artworkUrl100,
                                 width: artworkSize,
                                 height: artworkSize,
                                 fit: BoxFit.cover,
@@ -285,7 +430,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _currentPodcastModel.trackName,
+                                displayPodcast.trackName,
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w700,
@@ -300,7 +445,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                _currentPodcastModel.artistName,
+                                displayPodcast.artistName,
                                 style: TextStyle(
                                   color: theme.hintColor,
                                   fontSize: 15,
@@ -324,11 +469,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               ),
                               onPressed: isDownloaded
                                   ? null
-                                  : () {
-                                      ref.read(downloadNotifierProvider.notifier).downloadEpisode(_currentPodcastModel);
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('جاري بدء التحميل...')),
-                                      );
+                                  : () async {
+                                      try {
+                                        await ref
+                                            .read(
+                                              downloadNotifierProvider.notifier,
+                                            )
+                                            .downloadEpisode(displayPodcast);
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'تم حفظ الحلقة في التحميلات.',
+                                            ),
+                                          ),
+                                        );
+                                      } catch (error) {
+                                        debugPrint(
+                                          'تعذر تنزيل الحلقة: $error',
+                                        );
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'تعذر تنزيل الحلقة. حاول مرة أخرى.',
+                                            ),
+                                          ),
+                                        );
+                                      }
                                     },
                             ),
                             IconButton(
@@ -338,7 +510,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 size: 26,
                               ),
                               onPressed: () {
-                                ref.read(favoritesNotifierProvider.notifier).toggleFavorite(_currentPodcastModel);
+                                ref.read(favoritesNotifierProvider.notifier).toggleFavorite(displayPodcast);
                               },
                             ),
                           ],
@@ -346,6 +518,53 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       ],
                     ),
                     
+                    const SizedBox(height: 16),
+                    Text(
+                      _statusLabelFor(visualStatus),
+                      key: const ValueKey('playback-status-label'),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: visualStatus == _PlaybackVisualStatus.playing
+                            ? theme.primaryColor
+                            : theme.hintColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (notice != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.error.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 20,
+                              color: theme.colorScheme.error,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                notice,
+                                key: const ValueKey('playback-notice'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.hintColor,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 32),
 
                     // ========== PROGRESS SECTION ==========
@@ -360,6 +579,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           sliderValue = position.inMilliseconds / duration.inMilliseconds;
                           if (sliderValue > 1.0) sliderValue = 1.0;
                         }
+                        if (!canSeek ||
+                            (_sliderTrackId != null &&
+                                _sliderTrackId != playbackView.trackId)) {
+                          _sliderFraction = null;
+                          _sliderTrackId = null;
+                        }
+                        final displayedSliderValue = canSeek
+                            ? (_sliderFraction ?? sliderValue)
+                            : sliderValue;
 
                         return Column(
                           children: [
@@ -374,11 +602,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
                               ),
                               child: Slider(
-                                value: sliderValue,
-                                onChanged: (value) {
-                                  final newPosition = Duration(milliseconds: (value * duration.inMilliseconds).toInt());
-                                  _audioPlayerService.player.seek(newPosition);
-                                },
+                                value: displayedSliderValue,
+                                onChanged: canSeek
+                                    ? (value) {
+                                        setState(() {
+                                          _sliderFraction = value;
+                                          _sliderTrackId =
+                                              playbackView.trackId;
+                                        });
+                                      }
+                                    : null,
+                                onChangeEnd: canSeek
+                                    ? (value) {
+                                        final target = Duration(
+                                          milliseconds:
+                                              (value * duration.inMilliseconds)
+                                                  .toInt(),
+                                        );
+                                        setState(() {
+                                          _sliderFraction = null;
+                                          _sliderTrackId = null;
+                                        });
+                                        _runPlaybackControl(
+                                          () => _audioPlayerService
+                                              .seekCurrentPlayback(target),
+                                        );
+                                      }
+                                    : null,
                               ),
                             ),
                             Padding(
@@ -416,11 +666,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           ),
                           child: IconButton(
                             icon: Icon(Icons.replay_10_rounded, color: theme.iconTheme.color, size: 38),
-                            onPressed: () {
-                              final currentPos = _audioPlayerService.player.position;
-                              final newPos = currentPos - const Duration(seconds: 10);
-                              _audioPlayerService.player.seek(newPos < Duration.zero ? Duration.zero : newPos);
-                            },
+                            onPressed: canSeek
+                                ? () {
+                                    final currentPos =
+                                        _audioPlayerService.player.position;
+                                    final newPos =
+                                        currentPos - const Duration(seconds: 10);
+                                    _runPlaybackControl(
+                                      () => _audioPlayerService
+                                          .seekCurrentPlayback(
+                                            newPos < Duration.zero
+                                                ? Duration.zero
+                                                : newPos,
+                                          ),
+                                    );
+                                  }
+                                : null,
                             padding: const EdgeInsets.all(12),
                             constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
                           ),
@@ -429,17 +690,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         const SizedBox(width: 24),
                         
                         GestureDetector(
-                          onTap: () async {
-                            if (isPlaying) {
-                              try {
-                                await _audioPlayerService.player.pause();
-                              } catch (e) {
-                                await _audioPlayerService.pauseAudio();
-                              }
-                            } else {
-                              await _audioPlayerService.player.play();
-                            }
-                          },
+                          onTap: canUsePrimaryControl
+                              ? () => _runPlaybackControl(() {
+                                    if (canReplay) {
+                                      return _audioPlayerService
+                                          .replayCompletedTrack();
+                                    }
+                                    if (canPause) {
+                                      return _audioPlayerService.pauseAudio();
+                                    }
+                                    return _audioPlayerService
+                                        .resumeCurrentPlayback();
+                                  })
+                              : null,
                           child: Container(
                             height: 80,
                             width: 80,
@@ -454,10 +717,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 ),
                               ],
                             ),
-                            child: Icon(
-                              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                              color: Colors.white,
-                              size: 48,
+                            child: _buildPlaybackControlIcon(
+                              visualStatus,
+                              isPlaying,
                             ),
                           ),
                         ),
@@ -471,12 +733,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           ),
                           child: IconButton(
                             icon: Icon(Icons.forward_10_rounded, color: theme.iconTheme.color, size: 38),
-                            onPressed: () {
-                              final currentPos = _audioPlayerService.player.position;
-                              final duration = _audioPlayerService.player.duration ?? Duration.zero;
-                              final newPos = currentPos + const Duration(seconds: 10);
-                              _audioPlayerService.player.seek(newPos > duration ? duration : newPos);
-                            },
+                            onPressed: canSeek
+                                ? () {
+                                    final currentPos =
+                                        _audioPlayerService.player.position;
+                                    final duration =
+                                        _audioPlayerService.player.duration ??
+                                        Duration.zero;
+                                    final newPos =
+                                        currentPos + const Duration(seconds: 10);
+                                    _runPlaybackControl(
+                                      () => _audioPlayerService
+                                          .seekCurrentPlayback(
+                                            newPos > duration
+                                                ? duration
+                                                : newPos,
+                                          ),
+                                    );
+                                  }
+                                : null,
                             padding: const EdgeInsets.all(12),
                             constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
                           ),
@@ -494,4 +769,107 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       },
     );
   }
+}
+
+enum _PlaybackVisualStatus { loading, buffering, playing, paused, completed }
+
+class _PlayerPlaybackViewState {
+  const _PlayerPlaybackViewState({
+    required this.trackId,
+    required this.podcast,
+    required this.processingState,
+    required this.playing,
+    required this.error,
+  });
+
+  factory _PlayerPlaybackViewState.fromSnapshot(PlaybackSnapshot snapshot) {
+    return _PlayerPlaybackViewState(
+      trackId: snapshot.trackId,
+      podcast: snapshot.podcast,
+      processingState: snapshot.processingState,
+      playing: snapshot.playing,
+      error: snapshot.error,
+    );
+  }
+
+  final String? trackId;
+  final PodcastModel? podcast;
+  final ProcessingState processingState;
+  final bool playing;
+  final PlaybackError? error;
+
+  bool get hasCommittedTrack => trackId != null && podcast != null;
+  PodcastModel? get committedPodcast => hasCommittedTrack ? podcast : null;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _PlayerPlaybackViewState &&
+        other.trackId == trackId &&
+        identical(other.podcast, podcast) &&
+        other.processingState == processingState &&
+        other.playing == playing &&
+        identical(other.error, error);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(trackId, podcast, processingState, playing, error);
+}
+
+class _PlaybackViewBuilder extends StatefulWidget {
+  const _PlaybackViewBuilder({
+    required this.valueListenable,
+    required this.builder,
+  });
+
+  final ValueListenable<PlaybackSnapshot> valueListenable;
+  final Widget Function(
+    BuildContext context,
+    _PlayerPlaybackViewState playbackView,
+  ) builder;
+
+  @override
+  State<_PlaybackViewBuilder> createState() => _PlaybackViewBuilderState();
+}
+
+class _PlaybackViewBuilderState extends State<_PlaybackViewBuilder> {
+  late _PlayerPlaybackViewState _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = _PlayerPlaybackViewState.fromSnapshot(
+      widget.valueListenable.value,
+    );
+    widget.valueListenable.addListener(_handleSnapshotChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlaybackViewBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.valueListenable, widget.valueListenable)) {
+      oldWidget.valueListenable.removeListener(_handleSnapshotChanged);
+      widget.valueListenable.addListener(_handleSnapshotChanged);
+    }
+    _selected = _PlayerPlaybackViewState.fromSnapshot(
+      widget.valueListenable.value,
+    );
+  }
+
+  void _handleSnapshotChanged() {
+    final next = _PlayerPlaybackViewState.fromSnapshot(
+      widget.valueListenable.value,
+    );
+    if (next == _selected) return;
+    setState(() => _selected = next);
+  }
+
+  @override
+  void dispose() {
+    widget.valueListenable.removeListener(_handleSnapshotChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _selected);
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,13 @@ class _RecordingAudioService implements AudioPlayerService {
   String? get currentTrackId => lastTrackId;
 
   @override
+  PlaybackSnapshot get playbackSnapshot => PlaybackSnapshot.idle();
+
+  @override
+  ValueListenable<PlaybackSnapshot> get playbackState =>
+      ValueNotifier(PlaybackSnapshot.idle());
+
+  @override
   final AudioPlayer player = _RecordingAudioPlayer();
   int playCalls = 0;
   String? lastUrl;
@@ -61,6 +69,15 @@ class _RecordingAudioService implements AudioPlayerService {
 
   @override
   Future<void> pauseAudio() async {}
+
+  @override
+  Future<void> resumeCurrentPlayback() async {}
+
+  @override
+  Future<void> seekCurrentPlayback(Duration position) async {}
+
+  @override
+  Future<void> replayCompletedTrack() async {}
 
   @override
   Future<void> savePositionNow() async {}

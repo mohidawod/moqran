@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moqran/core/state/api_response.dart';
+import 'package:moqran/core/services/audio_player_service.dart';
 import 'package:moqran/data/models/channel_model.dart';
 import 'package:moqran/data/models/podcast_model.dart';
 import 'package:moqran/providers/app_providers.dart';
@@ -63,20 +65,22 @@ void main() {
     expect(state.data, isEmpty);
   });
 
-  test('current podcast provider stores a nullable PodcastModel', () {
-    final container = ProviderContainer();
+  test('playback bridge exposes the same read-only listenable without a copy', () {
+    final notifier = ValueNotifier<PlaybackSnapshot>(PlaybackSnapshot.idle());
+    addTearDown(notifier.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        playbackStateListenableProvider.overrideWithValue(notifier),
+      ],
+    );
     addTearDown(container.dispose);
 
-    final PodcastModel? initial = container.read(currentPodcastProvider);
-    expect(initial, isNull);
-
-    final episode = samplePodcast('current-episode');
-    container.read(currentPodcastProvider.notifier).state = episode;
-    final PodcastModel? current = container.read(currentPodcastProvider);
-    expect(current, same(episode));
-
-    container.read(currentPodcastProvider.notifier).state = null;
-    expect(container.read(currentPodcastProvider), isNull);
+    final ValueListenable<PlaybackSnapshot> bridge = container.read(
+      playbackStateListenableProvider,
+    );
+    expect(identical(bridge, notifier), isTrue);
+    expect(bridge.value, same(notifier.value));
+    expect(container.read(playbackStateListenableProvider), same(notifier));
   });
 
   test('PlayerScreen exposes the typed PodcastModel contract', () {

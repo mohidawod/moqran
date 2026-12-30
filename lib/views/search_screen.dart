@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../view_models/podcast_view_model.dart';
 import '../view_models/channel_view_model.dart';
 import '../core/state/api_response.dart';
+import '../core/services/audio_player_service.dart';
 import '../providers/app_providers.dart';
 import '../providers/favorites_provider.dart';
 import '../data/models/channel_model.dart';
@@ -361,6 +363,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
 
     final audio = ref.read(audioPlayerServiceProvider);
+    final playback = ref.watch(playbackStateListenableProvider);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       itemCount: list.length,
@@ -368,11 +371,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         final item = list[i];
         final isFav = ref.read(favoritesNotifierProvider.notifier)
             .isPodcastFavorite(item.trackId);
-        final current = ref.watch(currentPodcastProvider);
-        final playing = ref.watch(playerStateStreamProvider).value?.playing ?? false;
-        final isCurrentPlaying = current?.trackId == item.trackId && playing;
-        
-        return Container(
+        return _PlaybackSnapshotSelector<bool>(
+          valueListenable: playback,
+          selector: (snapshot) =>
+              snapshot.trackId == item.trackId && snapshot.playing,
+          builder: (context, isCurrentPlaying) => Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
             color: theme.cardColor,
@@ -484,16 +487,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                             size: 24,
                           ),
                           onPressed: () async {
-                            ref.read(currentPodcastProvider.notifier).state = item;
-                            if (isCurrentPlaying) {
-                              await audio.pauseAudio();
-                            } else {
-                              await audio.playAudio(
-                                item.previewUrl,
-                                title: item.trackName,
-                                trackId: item.trackId,
-                                podcast: item,
-                              );
+                            try {
+                              if (isCurrentPlaying) {
+                                await audio.pauseAudio();
+                              } else {
+                                await audio.playAudio(
+                                  item.previewUrl,
+                                  title: item.trackName,
+                                  trackId: item.trackId,
+                                  podcast: item,
+                                );
+                              }
+                            } catch (error) {
+                              // The service snapshot owns playback identity
+                              // and reports failures; this tap publishes none.
+                              debugPrint('تعذر إجراء تشغيل من البحث: $error');
                             }
                           },
                           constraints: const BoxConstraints(
@@ -524,7 +532,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               ),
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }
@@ -742,4 +751,61 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       },
     );
   }
+}
+
+/// Rebuilds only when the selected playback fields change.
+///
+/// Position and buffer updates still publish new snapshots, but a row whose
+/// committed identity and playing flag are unchanged does not rebuild.
+class _PlaybackSnapshotSelector<T> extends StatefulWidget {
+  const _PlaybackSnapshotSelector({
+    required this.valueListenable,
+    required this.selector,
+    required this.builder,
+  });
+
+  final ValueListenable<PlaybackSnapshot> valueListenable;
+  final T Function(PlaybackSnapshot snapshot) selector;
+  final Widget Function(BuildContext context, T selected) builder;
+
+  @override
+  State<_PlaybackSnapshotSelector<T>> createState() =>
+      _PlaybackSnapshotSelectorState<T>();
+}
+
+class _PlaybackSnapshotSelectorState<T>
+    extends State<_PlaybackSnapshotSelector<T>> {
+  late T _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.selector(widget.valueListenable.value);
+    widget.valueListenable.addListener(_handleSnapshotChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlaybackSnapshotSelector<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.valueListenable, widget.valueListenable)) {
+      oldWidget.valueListenable.removeListener(_handleSnapshotChanged);
+      widget.valueListenable.addListener(_handleSnapshotChanged);
+    }
+    _selected = widget.selector(widget.valueListenable.value);
+  }
+
+  void _handleSnapshotChanged() {
+    final next = widget.selector(widget.valueListenable.value);
+    if (next == _selected) return;
+    setState(() => _selected = next);
+  }
+
+  @override
+  void dispose() {
+    widget.valueListenable.removeListener(_handleSnapshotChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _selected);
 }

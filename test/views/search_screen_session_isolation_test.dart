@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,8 +37,21 @@ class _RecordingAudioPlayer implements AudioPlayer {
 }
 
 class _FakeAudioPlayerService implements AudioPlayerService {
+  final ValueNotifier<PlaybackSnapshot> playbackNotifier = ValueNotifier(
+    PlaybackSnapshot.idle(),
+  );
+  final List<Completer<void>> playGates = [];
+  final List<String?> playedTrackIds = [];
+  int pauseCalls = 0;
+
   @override
-  String? get currentTrackId => null;
+  String? get currentTrackId => playbackNotifier.value.trackId;
+
+  @override
+  PlaybackSnapshot get playbackSnapshot => playbackNotifier.value;
+
+  @override
+  ValueListenable<PlaybackSnapshot> get playbackState => playbackNotifier;
 
   final _RecordingAudioPlayer _player = _RecordingAudioPlayer();
 
@@ -51,7 +65,12 @@ class _FakeAudioPlayerService implements AudioPlayerService {
     String? album,
     String? trackId,
     PodcastModel? podcast,
-  }) async {}
+  }) async {
+    playedTrackIds.add(trackId);
+    if (playGates.isNotEmpty) {
+      await playGates.removeAt(0).future;
+    }
+  }
 
   @override
   Future<void> savePositionNow() async {}
@@ -60,10 +79,63 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   Future<void> stopAudio() async {}
 
   @override
-  Future<void> pauseAudio() async {}
+  Future<void> pauseAudio() async {
+    pauseCalls++;
+  }
+
+  @override
+  Future<void> resumeCurrentPlayback() async {}
+
+  @override
+  Future<void> seekCurrentPlayback(Duration position) async {}
+
+  @override
+  Future<void> replayCompletedTrack() async {}
 
   @override
   void dispose() {}
+}
+
+PlaybackSnapshot _committedSnapshot(
+  PodcastModel podcast, {
+  bool playing = true,
+  bool completed = false,
+  PlaybackError? error,
+}) {
+  return PlaybackSnapshot(
+    trackId: podcast.trackId,
+    podcast: podcast,
+    processingState: completed
+        ? ProcessingState.completed
+        : ProcessingState.ready,
+    playing: playing,
+    position: Duration.zero,
+    bufferedPosition: Duration.zero,
+    duration: const Duration(minutes: 30),
+    error: error,
+  );
+}
+
+Finder _episodeActionIcon(String title, IconData icon) {
+  final row = find.ancestor(
+    of: find.text(title),
+    matching: find.byType(InkWell),
+  );
+  return find.descendant(of: row, matching: find.byIcon(icon));
+}
+
+Future<_IsolationHarness> _pumpPlaybackSearch(
+  WidgetTester tester,
+  _FakeAudioPlayerService audio,
+  List<PodcastModel> results,
+) {
+  return _pumpSearchRoot(
+    tester,
+    initialQuery: 'query',
+    audioService: audio,
+    onFetchPodcastResults: (_) async => results,
+    onSearchChannels: (_) async => [],
+  );
 }
 
 class _SearchSessionObserver extends ProviderObserver {
@@ -115,6 +187,7 @@ Future<_IsolationHarness> _pumpSearchRoot(
   Future<List<ChannelModel>> Function(String query)? onSearchChannels,
   bool injectSessionKey = true,
   ProviderObserver? observer,
+  AudioPlayerService? audioService,
 }) async {
   final podcasts = FakePodcastRepository()
     ..onFetchPodcastResults =
@@ -137,7 +210,9 @@ Future<_IsolationHarness> _pumpSearchRoot(
       podcastRepositoryProvider.overrideWithValue(podcasts),
       channelRepositoryProvider.overrideWithValue(channels),
       channelLocalDataSourceProvider.overrideWithValue(channelLocal),
-      audioPlayerServiceProvider.overrideWithValue(_FakeAudioPlayerService()),
+      audioPlayerServiceProvider.overrideWithValue(
+        audioService ?? _FakeAudioPlayerService(),
+      ),
       hiveServiceProvider.overrideWithValue(FakeHiveService()),
     ],
   );
@@ -1024,4 +1099,248 @@ void main() {
       expect(find.text('Episode persist'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Search reads committed playback identity from the snapshot bridge',
+    (tester) async {
+      final a = samplePodcast('episode-A', name: 'Episode A');
+      final b = samplePodcast('episode-B', name: 'Episode B');
+      final audio = _FakeAudioPlayerService()
+        ..playbackNotifier.value = _committedSnapshot(a);
+
+      await _pumpPlaybackSearch(tester, audio, [a, b]);
+      await tester.pumpAndSettle();
+
+      expect(
+        _episodeActionIcon('Episode A', Icons.pause_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode A', Icons.play_arrow_rounded),
+        findsNothing,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+
+      audio.playbackNotifier.value = _committedSnapshot(b);
+      await tester.pump();
+
+      expect(
+        _episodeActionIcon('Episode B', Icons.pause_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode A', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'tapping play waits for commit before marking a candidate current',
+    (tester) async {
+      final a = samplePodcast('episode-A', name: 'Episode A');
+      final b = samplePodcast('episode-B', name: 'Episode B');
+      final audio = _FakeAudioPlayerService();
+      final playGate = Completer<void>();
+      audio.playGates.add(playGate);
+
+      await _pumpPlaybackSearch(tester, audio, [a, b]);
+      await tester.pumpAndSettle();
+      expect(
+        _episodeActionIcon('Episode A', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+      );
+      await tester.pump();
+
+      expect(audio.playedTrackIds, ['episode-B']);
+      expect(audio.playbackSnapshot.trackId, isNull);
+      expect(
+        _episodeActionIcon('Episode B', Icons.pause_rounded),
+        findsNothing,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+
+      audio.playbackNotifier.value = _committedSnapshot(b);
+      await tester.pump();
+      expect(
+        _episodeActionIcon('Episode B', Icons.pause_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode A', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+
+      playGate.complete();
+      await tester.pump();
+      expect(audio.playbackSnapshot.trackId, 'episode-B');
+    },
+  );
+
+  testWidgets(
+    'a failed candidate keeps the previous committed podcast current',
+    (tester) async {
+      final a = samplePodcast('episode-A', name: 'Episode A');
+      final b = samplePodcast('episode-B', name: 'Episode B');
+      final audio = _FakeAudioPlayerService()
+        ..playbackNotifier.value = _committedSnapshot(a);
+      final playGate = Completer<void>();
+      audio.playGates.add(playGate);
+
+      await _pumpPlaybackSearch(tester, audio, [a, b]);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+      );
+      await tester.pump();
+      expect(audio.playbackSnapshot.trackId, 'episode-A');
+
+      audio.playbackNotifier.value = _committedSnapshot(
+        a,
+        error: PlaybackError(
+          phase: PlaybackFailurePhase.sourceSwitch,
+          message: 'failed switch',
+          cause: StateError('B failed'),
+        ),
+      );
+      await tester.pump();
+      playGate.completeError(StateError('B failed'));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(audio.playedTrackIds, ['episode-B']);
+      expect(audio.playbackSnapshot.trackId, 'episode-A');
+      expect(
+        _episodeActionIcon('Episode A', Icons.pause_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.pause_rounded),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('rollback to a previous track is reflected in Search', (
+    tester,
+  ) async {
+    final a = samplePodcast('episode-A', name: 'Episode A');
+    final b = samplePodcast('episode-B', name: 'Episode B');
+    final audio = _FakeAudioPlayerService()
+      ..playbackNotifier.value = _committedSnapshot(b);
+
+    await _pumpPlaybackSearch(tester, audio, [a, b]);
+    await tester.pumpAndSettle();
+    expect(
+      _episodeActionIcon('Episode B', Icons.pause_rounded),
+      findsOneWidget,
+    );
+
+    audio.playbackNotifier.value = _committedSnapshot(
+      a,
+      error: PlaybackError(
+        phase: PlaybackFailurePhase.playback,
+        message: 'late failure rolled back',
+        cause: StateError('late B failure'),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      _episodeActionIcon('Episode A', Icons.pause_rounded),
+      findsOneWidget,
+    );
+    expect(
+      _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+      findsOneWidget,
+    );
+    expect(_episodeActionIcon('Episode B', Icons.pause_rounded), findsNothing);
+  });
+
+  testWidgets(
+    'stale completion cannot overwrite Search newest committed snapshot',
+    (tester) async {
+      final a = samplePodcast('episode-A', name: 'Episode A');
+      final b = samplePodcast('episode-B', name: 'Episode B');
+      final c = samplePodcast('episode-C', name: 'Episode C');
+      final audio = _FakeAudioPlayerService()
+        ..playbackNotifier.value = _committedSnapshot(a);
+      final gateB = Completer<void>();
+      final gateC = Completer<void>();
+      audio.playGates.addAll([gateB, gateC]);
+
+      await _pumpPlaybackSearch(tester, audio, [a, b, c]);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+      );
+      await tester.pump();
+      expect(audio.playedTrackIds, ['episode-B']);
+      expect(audio.playbackSnapshot.trackId, 'episode-A');
+
+      await tester.tap(
+        _episodeActionIcon('Episode C', Icons.play_arrow_rounded),
+      );
+      await tester.pump();
+      expect(audio.playedTrackIds, ['episode-B', 'episode-C']);
+      expect(audio.playbackSnapshot.trackId, 'episode-A');
+
+      audio.playbackNotifier.value = _committedSnapshot(c);
+      await tester.pump();
+      gateC.complete();
+      await tester.pump();
+      expect(
+        _episodeActionIcon('Episode C', Icons.pause_rounded),
+        findsOneWidget,
+      );
+
+      gateB.complete();
+      await tester.pump();
+
+      expect(audio.playbackSnapshot.trackId, 'episode-C');
+      expect(
+        _episodeActionIcon('Episode C', Icons.pause_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.play_arrow_rounded),
+        findsOneWidget,
+      );
+      expect(
+        _episodeActionIcon('Episode B', Icons.pause_rounded),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('disposing Search removes its playback selector listeners', (
+    tester,
+  ) async {
+    final a = samplePodcast('episode-A', name: 'Episode A');
+    final audio = _FakeAudioPlayerService()
+      ..playbackNotifier.value = _committedSnapshot(a);
+
+    await _pumpPlaybackSearch(tester, audio, [a]);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    audio.playbackNotifier.value = _committedSnapshot(a, playing: false);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }

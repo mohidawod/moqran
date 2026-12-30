@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -13,8 +14,18 @@ import 'package:moqran/view_models/podcast_view_model.dart';
 import '../support/fakes.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
+  final ValueNotifier<PlaybackSnapshot> playbackNotifier = ValueNotifier(
+    PlaybackSnapshot.idle(),
+  );
+
   @override
   String? get currentTrackId => null;
+
+  @override
+  PlaybackSnapshot get playbackSnapshot => playbackNotifier.value;
+
+  @override
+  ValueListenable<PlaybackSnapshot> get playbackState => playbackNotifier;
 
   @override
   AudioPlayer get player => throw UnimplementedError();
@@ -36,6 +47,15 @@ class _FakeAudioPlayerService implements AudioPlayerService {
 
   @override
   Future<void> pauseAudio() async {}
+
+  @override
+  Future<void> resumeCurrentPlayback() async {}
+
+  @override
+  Future<void> seekCurrentPlayback(Duration position) async {}
+
+  @override
+  Future<void> replayCompletedTrack() async {}
 
   @override
   void dispose() {}
@@ -97,6 +117,42 @@ void main() {
       addTearDown(container.dispose);
 
       expect(container.read(audioPlayerServiceProvider), same(fake));
+    });
+
+    test(
+      'playback bridge exposes the service-owned listenable without a copy',
+      () {
+        final fake = _FakeAudioPlayerService();
+        final container = ProviderContainer(
+          overrides: [audioPlayerServiceProvider.overrideWithValue(fake)],
+        );
+        addTearDown(container.dispose);
+
+        final ValueListenable<PlaybackSnapshot> bridge = container.read(
+          playbackStateListenableProvider,
+        );
+        expect(identical(bridge, fake.playbackNotifier), isTrue);
+
+        final committed = PlaybackSnapshot.idle().copyWith(
+          trackId: 'committed-episode',
+        );
+        fake.playbackNotifier.value = committed;
+        expect(bridge.value, same(committed));
+        expect(container.read(playbackStateListenableProvider), same(bridge));
+      },
+    );
+
+    test('playback bridge can be overridden with a test listenable', () {
+      final notifier = ValueNotifier<PlaybackSnapshot>(PlaybackSnapshot.idle());
+      addTearDown(notifier.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          playbackStateListenableProvider.overrideWithValue(notifier),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(playbackStateListenableProvider), same(notifier));
     });
 
     test(
